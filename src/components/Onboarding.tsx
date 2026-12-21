@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowRight, ListVideo, NotebookPen, Sparkles, Timer, Play } from 'lucide-react'
 import { useStore } from '../store/store'
 import { useI18n, Modal } from './ui'
+import { LogoMark } from './Logo'
 
 export function Onboarding() {
   const settings = useStore((s) => s.settings)
@@ -34,7 +35,7 @@ export function Onboarding() {
     >
       <div className="onboarding">
         <div className="onboarding-logo">
-          <span>ر</span>
+          <LogoMark size={68} />
         </div>
         <h1>{t('onboard.title')}</h1>
         <p className="muted">{t('onboard.desc')}</p>

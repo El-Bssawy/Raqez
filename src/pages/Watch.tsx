@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   AlertTriangle,
@@ -15,21 +22,35 @@ import {
   FileVideo,
   Flame,
   ListVideo,
+  Maximize2,
+  Minimize2,
   NotebookPen,
   Pause,
+  PictureInPicture2,
   Play,
   Plus,
+  Repeat2,
   RotateCcw,
+  RotateCw,
   Share2,
+  SlidersHorizontal,
   Sparkles,
   Timer,
   Trash2,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { useStore } from "../store/store";
 import { useUI } from "../store/ui";
 import { useToasts } from "../store/toasts";
-import { useI18n, EmptyState, ProgressRing } from "../components/ui";
+import {
+  useI18n,
+  EmptyState,
+  ProgressRing,
+  Modal,
+  Toggle,
+} from "../components/ui";
 import { loadYouTubeAPI, youtubeWatchUrl } from "../lib/youtube";
 import {
   computeStreak,
@@ -38,7 +59,12 @@ import {
   formatPrecise,
   todaySeconds,
 } from "../lib/utils";
-import type { Course, Lesson, StudyMode } from "../types";
+import type {
+  Course,
+  Lesson,
+  StudyMode,
+  WatchSectionId,
+} from "../types";
 
 export default function WatchPage() {
   const { courseId, lessonId } = useParams();
@@ -69,6 +95,63 @@ export default function WatchPage() {
       course={course}
       lesson={lesson}
     />
+  );
+}
+
+function RailCard({
+  id,
+  className,
+  title,
+  icon,
+  meta,
+  hidden,
+  collapsed,
+  onCollapse,
+  onHide,
+  children,
+}: {
+  id: WatchSectionId;
+  className: string;
+  title: string;
+  icon: ReactNode;
+  meta?: ReactNode;
+  hidden: boolean;
+  collapsed: boolean;
+  onCollapse: (id: WatchSectionId) => void;
+  onHide: (id: WatchSectionId) => void;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  if (hidden) return null;
+  return (
+    <div className={`panel ${className} ${collapsed ? "rail-collapsed" : ""}`}>
+      <div className="section-head">
+        <h2>
+          {icon} {title}
+        </h2>
+        <div className="row gap-2 rail-card-actions">
+          {meta}
+          <button
+            className="icon-btn icon-btn-sm"
+            onClick={() => onCollapse(id)}
+            title={collapsed ? t("watch.expand") : t("watch.collapse")}
+          >
+            <ChevronLeft
+              size={16}
+              className={collapsed ? "rotate-up" : "rotate-down"}
+            />
+          </button>
+          <button
+            className="icon-btn icon-btn-sm text-danger"
+            onClick={() => onHide(id)}
+            title={t("watch.hideSection")}
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      </div>
+      {!collapsed && children}
+    </div>
   );
 }
 
@@ -112,6 +195,36 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
   const [noteText, setNoteText] = useState("");
   const [attachTime, setAttachTime] = useState(true);
   const [mode, setMode] = useState<StudyMode>(course.mode || "study");
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+
+  const hiddenSections = settings.watchHiddenSections || [];
+  const collapsedSections = settings.watchCollapsedSections || [];
+  const isHidden = (id: WatchSectionId) => hiddenSections.includes(id);
+  const isCollapsed = (id: WatchSectionId) => collapsedSections.includes(id);
+  const toggleHidden = (id: WatchSectionId) =>
+    updateSettings({
+      watchHiddenSections: isHidden(id)
+        ? hiddenSections.filter((s) => s !== id)
+        : [...hiddenSections, id],
+    });
+  const hideSection = (id: WatchSectionId) =>
+    updateSettings({
+      watchHiddenSections: Array.from(new Set([...hiddenSections, id])),
+    });
+  const toggleCollapsed = (id: WatchSectionId) =>
+    updateSettings({
+      watchCollapsedSections: isCollapsed(id)
+        ? collapsedSections.filter((s) => s !== id)
+        : [...collapsedSections, id],
+    });
+  const showAllSections = () => {
+    updateSettings({
+      watchHiddenSections: [],
+      watchCollapsedSections: [],
+      autoNoteHidden: false,
+    });
+    pushToast(t("toast.settingsSaved"));
+  };
 
   const ytHostRef = useRef<HTMLDivElement>(null);
   const ytRef = useRef<any>(null);
@@ -199,17 +312,35 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
           videoId: lesson.videoId,
           playerVars: {
             autoplay: 0,
-            controls: 1,
+            controls: settings.useCustomControls ? 0 : 1,
+            disablekb: settings.useCustomControls ? 1 : 0,
+            fs: settings.useCustomControls ? 0 : 1,
+            iv_load_policy: 3,
             rel: 0,
             modestbranding: 1,
             playsinline: 1,
             enablejsapi: 1,
             origin: window.location.origin,
+            loop:
+              settings.useCustomControls && settings.playerLoop && lesson.videoId
+                ? 1
+                : 0,
+            ...(settings.useCustomControls && settings.playerLoop && lesson.videoId
+              ? { playlist: lesson.videoId }
+              : {}),
           },
           events: {
             onReady: () => {
               if (cancelled) return;
               ytRef.current = player;
+              try {
+                const saved = useStore.getState().settings;
+                player.setVolume?.(Math.round(saved.playerVolume * 100));
+                saved.playerMuted ? player.mute?.() : player.unMute?.();
+                player.setPlaybackRate?.(saved.playerSpeed);
+              } catch {
+                /* ignore */
+              }
               const realDuration = player.getDuration?.() || 0;
               if (realDuration > 1) {
                 setDuration(realDuration);
@@ -275,7 +406,13 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
       host.innerHTML = "";
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lesson.id, isYT, course.id]);
+  }, [
+    lesson.id,
+    isYT,
+    course.id,
+    settings.useCustomControls,
+    settings.playerLoop,
+  ]);
 
   useEffect(() => {
     if (!isYT) return;
@@ -477,6 +614,96 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
     }
   };
 
+  const seekTo = (seconds: number) => {
+    const target = Math.max(0, Math.floor(seconds));
+    if (isYT) {
+      try {
+        ytRef.current?.seekTo?.(target, true);
+      } catch {
+        /* ignore */
+      }
+    } else if (videoRef.current) {
+      videoRef.current.currentTime = target;
+    }
+    setCurrentTime(target);
+    currentTimeRef.current = target;
+  };
+
+  const skip = (delta: number) => {
+    const max = duration > 0 ? duration : Number.MAX_SAFE_INTEGER;
+    seekTo(Math.min(max, Math.max(0, getTime() + delta)));
+  };
+
+  const changeVolume = (value: number) => {
+    const volume = Math.max(0, Math.min(1, value));
+    updateSettings({ playerVolume: volume, playerMuted: volume === 0 });
+    if (isYT) {
+      try {
+        ytRef.current?.setVolume?.(Math.round(volume * 100));
+        if (volume > 0) ytRef.current?.unMute?.();
+        else ytRef.current?.mute?.();
+      } catch {
+        /* ignore */
+      }
+    } else if (videoRef.current) {
+      videoRef.current.volume = volume;
+      videoRef.current.muted = volume === 0;
+    }
+  };
+
+  const toggleMute = () => changeVolume(settings.playerMuted ? settings.playerVolume || 0.8 : 0);
+
+  const changeSpeed = (value: number) => {
+    updateSettings({ playerSpeed: value });
+    if (isYT) {
+      try {
+        ytRef.current?.setPlaybackRate?.(value);
+      } catch {
+        /* ignore */
+      }
+    } else if (videoRef.current) {
+      videoRef.current.playbackRate = value;
+    }
+  };
+
+  const toggleLoop = () => updateSettings({ playerLoop: !settings.playerLoop });
+  const toggleTheater = () => updateSettings({ theaterMode: !settings.theaterMode });
+
+  const requestPip = async () => {
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await (videoRef.current as HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> })?.requestPictureInPicture?.();
+    } catch {
+      /* ignore */
+    }
+  };
+
+  useEffect(() => {
+    if (isYT) {
+      try {
+        ytRef.current?.setVolume?.(Math.round(settings.playerVolume * 100));
+        settings.playerMuted
+          ? ytRef.current?.mute?.()
+          : ytRef.current?.unMute?.();
+        ytRef.current?.setPlaybackRate?.(settings.playerSpeed);
+      } catch {
+        /* ignore */
+      }
+    } else if (videoRef.current) {
+      videoRef.current.volume = settings.playerVolume;
+      videoRef.current.muted = settings.playerMuted;
+      videoRef.current.playbackRate = settings.playerSpeed;
+      videoRef.current.loop = settings.playerLoop;
+    }
+  }, [
+    isYT,
+    settings.playerVolume,
+    settings.playerMuted,
+    settings.playerSpeed,
+    settings.playerLoop,
+    localUrl,
+  ]);
+
   useEffect(() => {
     const onChange = () => setFullscreen(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", onChange);
@@ -555,6 +782,14 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
         setNotesOpen((v) => !v);
       } else if (e.key.toLowerCase() === "m") {
         markComplete();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        skip(-10);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        skip(10);
+      } else if (e.key.toLowerCase() === "t") {
+        toggleTheater();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -566,7 +801,7 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
   const pomoPercent =
     pomoTotal > 0 ? ((pomoTotal - pomoLeft) / pomoTotal) * 100 : 0;
 
-  const pageClass = `watch-page ${notesOpen ? "notes-open" : ""}`;
+  const pageClass = `watch-page ${notesOpen ? "notes-open" : ""} ${settings.theaterMode ? "theater" : ""}`;
   const internalLink = lesson.url?.startsWith("/");
 
   const modeOptions: Array<{
@@ -603,6 +838,13 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
           <ArrowLeft size={16} className="rtl-flip" /> {t("watch.backToCourse")}
         </Link>
         <div className="watch-top-actions">
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={() => setCustomizeOpen(true)}
+            title={t("watch.customize")}
+          >
+            <SlidersHorizontal size={15} /> {t("watch.customize")}
+          </button>
           <button
             className="btn btn-ghost btn-sm"
             onClick={() => openShare(course.id)}
@@ -646,8 +888,11 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
           </div>
 
           <div
-            className={`player-shell ${fullscreen ? "is-fullscreen" : ""}`}
+            className={`player-shell ${fullscreen ? "is-fullscreen" : ""} custom-player`}
             ref={shellRef}
+            style={{
+              width: settings.theaterMode ? "100%" : `${settings.playerWidth}%`,
+            }}
           >
             <div className="video-frame">
               {isYT && <div className="yt-host" ref={ytHostRef} />}
@@ -660,7 +905,7 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
                   poster={lesson.thumbnail}
                   playsInline
                   preload="metadata"
-                  controls
+                  controls={!settings.useCustomControls}
                   onLoadedMetadata={(e) => {
                     const video = e.currentTarget;
                     const realDuration = video.duration;
@@ -779,6 +1024,125 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
                 </button>
               </div>
             )}
+
+            {settings.useCustomControls &&
+              !isLink &&
+              !(lesson.kind === "local" && !localUrl) &&
+              !unavailable && (
+                <div className="custom-controls">
+                  <input
+                    className="player-seek"
+                    type="range"
+                    min={0}
+                    max={Math.max(1, duration || 1)}
+                    step={0.1}
+                    value={Math.min(currentTime, duration || 0)}
+                    onChange={(e) => seekTo(Number(e.target.value))}
+                    aria-label={t("watch.currentTime")}
+                    style={{
+                      background: `linear-gradient(to right, var(--accent) 0%, var(--accent) ${duration ? (currentTime / duration) * 100 : 0}%, var(--surface-2) ${duration ? (currentTime / duration) * 100 : 0}%, var(--surface-2) 100%)`,
+                    }}
+                  />
+                  <div className="custom-controls-row">
+                    <button
+                      className="player-btn"
+                      onClick={togglePlay}
+                      title={playing ? t("watch.pauseBtn") : t("watch.play")}
+                    >
+                      {playing ? <Pause size={17} /> : <Play size={17} />}
+                    </button>
+                    <button
+                      className="player-btn"
+                      onClick={() => skip(-10)}
+                      title={t("watch.rewind")}
+                    >
+                      <RotateCcw size={16} />
+                    </button>
+                    <button
+                      className="player-btn"
+                      onClick={() => skip(10)}
+                      title={t("watch.forward")}
+                    >
+                      <RotateCw size={16} />
+                    </button>
+                    <button
+                      className="player-btn"
+                      onClick={toggleMute}
+                      title={settings.playerMuted ? t("watch.unmute") : t("watch.mute")}
+                    >
+                      {settings.playerMuted ? (
+                        <VolumeX size={16} />
+                      ) : (
+                        <Volume2 size={16} />
+                      )}
+                    </button>
+                    <input
+                      className="player-volume"
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={settings.playerMuted ? 0 : settings.playerVolume}
+                      onChange={(e) => changeVolume(Number(e.target.value))}
+                      aria-label={t("watch.volume")}
+                    />
+                    <span className="player-time mono">
+                      {formatClock(currentTime)} / {formatClock(duration)}
+                    </span>
+                    <select
+                      className="player-speed"
+                      value={settings.playerSpeed}
+                      onChange={(e) => changeSpeed(Number(e.target.value))}
+                      aria-label={t("watch.speed")}
+                      title={t("watch.speed")}
+                    >
+                      {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
+                        <option key={rate} value={rate}>
+                          {rate}×
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      className={`player-btn ${settings.playerLoop ? "active" : ""}`}
+                      onClick={toggleLoop}
+                      title={t("watch.loop")}
+                    >
+                      <Repeat2 size={16} />
+                    </button>
+                    {!isYT && isNative && (
+                      <button
+                        className="player-btn"
+                        onClick={() => void requestPip()}
+                        title={t("watch.pip")}
+                      >
+                        <PictureInPicture2 size={16} />
+                      </button>
+                    )}
+                    <button
+                      className={`player-btn ${settings.theaterMode ? "active" : ""}`}
+                      onClick={toggleTheater}
+                      title={
+                        settings.theaterMode
+                          ? t("watch.theaterOff")
+                          : t("watch.theaterOn")
+                      }
+                    >
+                      {settings.theaterMode ? (
+                        <Minimize2 size={16} />
+                      ) : (
+                        <Maximize2 size={16} />
+                      )}
+                    </button>
+                    <button
+                      className="player-btn"
+                      onClick={() => void toggleFullscreen()}
+                      title={fullscreen ? t("watch.exitFullscreen") : t("watch.fullscreen")}
+                    >
+                      {fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                    </button>
+                  </div>
+                </div>
+              )}
           </div>
 
           <div className="lesson-tools">
@@ -798,7 +1162,33 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
                 e.currentTarget.value = "";
               }}
             />
-            <span className="auto-note">{t("watch.autoComplete")}</span>
+            <div className="player-size-control">
+              <span>{t("watch.playerSize")}</span>
+              <input
+                type="range"
+                min={50}
+                max={100}
+                step={5}
+                value={settings.playerWidth}
+                onChange={(e) =>
+                  updateSettings({ playerWidth: Number(e.target.value) })
+                }
+                aria-label={t("watch.playerSize")}
+              />
+              <span className="mono">{settings.playerWidth}%</span>
+            </div>
+            {!settings.autoNoteHidden && (
+              <span className="auto-note">
+                {t("watch.autoComplete")}
+                <button
+                  className="auto-note-close"
+                  onClick={() => updateSettings({ autoNoteHidden: true })}
+                  title={t("watch.hideAutoNote")}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
             <span className="shortcut-hint hide-mobile">
               <kbd>Space</kbd> {t("watch.play")} · <kbd>F</kbd>{" "}
               {t("watch.fullscreen")}
@@ -933,15 +1323,21 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
         </div>
 
         <aside className="watch-rail">
-          <div className="panel mode-card">
-            <div className="section-head">
-              <h2>
-                <Clock3 size={18} /> {t("watch.mode")}
-              </h2>
+          <RailCard
+            id="mode"
+            className="mode-card"
+            title={t("watch.mode")}
+            icon={<Clock3 size={18} />}
+            meta={
               <span className={`mode-current ${mode}`}>
                 {activeMode.icon} {activeMode.label}
               </span>
-            </div>
+            }
+            hidden={isHidden("mode")}
+            collapsed={isCollapsed("mode")}
+            onCollapse={toggleCollapsed}
+            onHide={hideSection}
+          >
             <div className="mode-switch">
               {modeOptions.map((opt) => (
                 <button
@@ -971,15 +1367,14 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
             <Link to="/timer" className="btn btn-secondary btn-sm w-full mt-2">
               <Timer size={15} /> {t("watch.openTimer")}
             </Link>
-          </div>
+          </RailCard>
 
-          <div
-            className={`panel pomo-card ${pomoMode === "break" ? "on-break" : ""}`}
-          >
-            <div className="section-head">
-              <h2>
-                <Timer size={18} /> {t("watch.pomodoro")}
-              </h2>
+          <RailCard
+            id="pomodoro"
+            className={`pomo-card ${pomoMode === "break" ? "on-break" : ""}`}
+            title={t("watch.pomodoro")}
+            icon={<Timer size={18} />}
+            meta={
               <span
                 className={`pomo-mode ${pomoMode === "break" ? "break" : ""}`}
               >
@@ -990,7 +1385,12 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
                 )}
                 {pomoMode === "work" ? t("watch.work") : t("watch.break")}
               </span>
-            </div>
+            }
+            hidden={isHidden("pomodoro")}
+            collapsed={isCollapsed("pomodoro")}
+            onCollapse={toggleCollapsed}
+            onHide={hideSection}
+          >
             <div className="pomo-duration">
               <span className="pomo-duration-label">
                 <Clock3 size={12} /> {t("watch.pomodoroDuration")}
@@ -1075,10 +1475,19 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
                 <Flame size={13} /> {streak} {t("common.days")}
               </span>
             </div>
-          </div>
+          </RailCard>
 
-          <div className="panel today-card">
-            <div>
+          <RailCard
+            id="today"
+            className="today-card"
+            title={t("watch.section.today")}
+            icon={<Clock3 size={18} />}
+            hidden={isHidden("today")}
+            collapsed={isCollapsed("today")}
+            onCollapse={toggleCollapsed}
+            onHide={hideSection}
+          >
+            <div className="today-card-value">
               <span className="muted">{t("watch.todayTime")}</span>
               <strong className="mono">{formatPrecise(today, lang)}</strong>
             </div>
@@ -1089,17 +1498,23 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
                 }}
               />
             </div>
-          </div>
+          </RailCard>
 
-          <div className="panel mini-lessons">
-            <div className="section-head">
-              <h2>
-                <ListVideo size={18} /> {t("watch.courseLessons")}
-              </h2>
+          <RailCard
+            id="lessons"
+            className="mini-lessons"
+            title={t("watch.courseLessons")}
+            icon={<ListVideo size={18} />}
+            meta={
               <span className="muted">
                 {stats.done}/{stats.total}
               </span>
-            </div>
+            }
+            hidden={isHidden("lessons")}
+            collapsed={isCollapsed("lessons")}
+            onCollapse={toggleCollapsed}
+            onHide={hideSection}
+          >
             <div className="mini-lessons-list">
               {course.lessons.map((l, i) => (
                 <button
@@ -1122,9 +1537,62 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
                 </button>
               ))}
             </div>
-          </div>
+          </RailCard>
         </aside>
       </div>
+
+      <Modal
+        open={customizeOpen}
+        onClose={() => setCustomizeOpen(false)}
+        title={t("watch.customize")}
+        subtitle={t("watch.customizeDesc")}
+        size="sm"
+        footer={
+          <button className="btn btn-primary" onClick={showAllSections}>
+            {t("watch.showAllSections")}
+          </button>
+        }
+      >
+        <div className="watch-section-list">
+          {(
+            [
+              "mode",
+              "pomodoro",
+              "today",
+              "lessons",
+              "autoNote",
+            ] as WatchSectionId[]
+          ).map((id) => (
+            <Toggle
+              key={id}
+              checked={
+                id === "autoNote"
+                  ? !settings.autoNoteHidden
+                  : !isHidden(id)
+              }
+              onChange={() =>
+                id === "autoNote"
+                  ? updateSettings({ autoNoteHidden: !settings.autoNoteHidden })
+                  : toggleHidden(id)
+              }
+              label={
+                id === "mode"
+                  ? t("watch.section.mode")
+                  : id === "pomodoro"
+                    ? t("watch.section.pomodoro")
+                    : id === "today"
+                      ? t("watch.section.today")
+                      : id === "lessons"
+                        ? t("watch.section.lessons")
+                        : t("watch.section.autoNote")
+              }
+            />
+          ))}
+        </div>
+        {settings.useCustomControls && (
+          <p className="field-hint mt-2">{t("watch.controlsHint")}</p>
+        )}
+      </Modal>
     </div>
   );
 }

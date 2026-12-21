@@ -6,6 +6,8 @@ import type {
   Lesson,
   Settings,
   Note,
+  PlaylistSyncResult,
+  RemovedLesson,
   StudyMode,
 } from "../types";
 import { todayKey, uid } from "../lib/utils";
@@ -35,6 +37,16 @@ export const defaultSettings: Settings = {
   timerVolume: 0.8,
   timerVideoUrl: "",
   timerCustomAlarmName: "",
+  watchHiddenSections: [],
+  watchCollapsedSections: [],
+  autoNoteHidden: false,
+  useCustomControls: true,
+  playerSpeed: 1,
+  playerVolume: 0.8,
+  playerMuted: false,
+  playerLoop: false,
+  playerWidth: 100,
+  theaterMode: false,
 };
 
 /** Merge a (possibly old) settings object with the current defaults. */
@@ -110,16 +122,16 @@ interface AppStore {
   moveCourse: (id: string, parentId: string | null, index: number) => void;
   addLessons: (courseId: string, lessons: Lesson[]) => number;
   /** Rebuild a course's lesson list in the playlist order, keeping progress for existing videos. */
-  syncLessons: (
-    courseId: string,
-    playlistLessons: Lesson[],
-  ) => { added: number; reordered: boolean };
+  syncLessons: (courseId: string, playlistLessons: Lesson[]) => PlaylistSyncResult;
   updateLesson: (
     courseId: string,
     lessonId: string,
     patch: Partial<Lesson>,
   ) => void;
   deleteLesson: (courseId: string, lessonId: string) => void;
+  /** Delete several lessons and return them with their positions so they can be restored. */
+  removeLessons: (courseId: string, lessonIds: string[]) => RemovedLesson[];
+  restoreLessons: (courseId: string, items: RemovedLesson[]) => void;
   moveLesson: (courseId: string, from: number, to: number) => void;
   /** Flip the lesson order and remember it for the next playlist sync. */
   toggleLessonOrder: (courseId: string) => void;
@@ -383,42 +395,105 @@ export const useStore = create<AppStore>()(
 
       syncLessons: (courseId, playlistLessons) => {
         const course = get().courses.find((c) => c.id === courseId);
-        if (!course) return { added: 0, reordered: false };
+        if (!course)
+          return { added: 0, reordered: false, changes: [], removed: [] };
         const existingByKey = new Map<string, Lesson>();
         for (const lesson of course.lessons) {
           const key = dedupeKey(lesson);
           if (!existingByKey.has(key)) existingByKey.set(key, lesson);
         }
         const seen = new Set<string>();
+        const changes: PlaylistSyncResult["changes"] = [];
+        const removed: RemovedLesson[] = [];
         const ordered: Lesson[] = [];
         let added = 0;
+
         for (const fresh of playlistLessons) {
           const key = dedupeKey(fresh);
           if (seen.has(key)) continue;
           seen.add(key);
           const existing = existingByKey.get(key);
           if (existing) {
-            ordered.push(existing);
+            let current = existing;
+            const patch: Partial<Lesson> = {};
+            const oldTitle = existing.title.trim();
+            const newTitle = fresh.title.trim();
+            if (newTitle && newTitle !== oldTitle) {
+              patch.title = fresh.title;
+              changes.push({
+                kind: "title",
+                title: fresh.title,
+                from: existing.title,
+                to: fresh.title,
+              });
+            }
+            if (
+              fresh.duration &&
+              Math.abs((existing.duration || 0) - fresh.duration) > 2
+            ) {
+              patch.duration = fresh.duration;
+              changes.push({
+                kind: "duration",
+                title: existing.title,
+                from: String(existing.duration || 0),
+                to: String(fresh.duration),
+              });
+            }
+            current = Object.keys(patch).length
+              ? { ...existing, ...patch }
+              : existing;
+            ordered.push(current);
           } else {
             ordered.push(fresh);
             added += 1;
+            changes.push({ kind: "added", title: fresh.title });
           }
         }
+
+        // A lesson is considered deleted when it was part of the last known
+        // playlist state but is no longer returned by YouTube. Manually added
+        // lessons are never in playlistKeys, so they are always preserved.
+        const removedIds = new Set<string>();
+        if (course.playlistKeys) {
+          for (const key of course.playlistKeys) {
+            if (seen.has(key)) continue;
+            const lesson = existingByKey.get(key);
+            if (!lesson || removedIds.has(lesson.id)) continue;
+            removedIds.add(lesson.id);
+            removed.push({
+              lesson,
+              index: course.lessons.findIndex((l) => l.id === lesson.id),
+            });
+            changes.push({ kind: "removed", title: lesson.title });
+          }
+        }
+
         if (course.reverseLessons) ordered.reverse();
         // Keep lessons that are not in the playlist (manual additions) after the playlist items.
         for (const lesson of course.lessons) {
-          if (!seen.has(dedupeKey(lesson))) ordered.push(lesson);
+          if (!seen.has(dedupeKey(lesson)) && !removedIds.has(lesson.id))
+            ordered.push(lesson);
         }
         const previousOrder = course.lessons.map(dedupeKey).join("|");
         const nextOrder = ordered.map(dedupeKey).join("|");
         set((s) => ({
           courses: s.courses.map((c) =>
             c.id === courseId
-              ? { ...c, lessons: ordered, updatedAt: Date.now() }
+              ? {
+                  ...c,
+                  lessons: ordered,
+                  playlistKeys: Array.from(seen),
+                  updatedAt: Date.now(),
+                }
               : c,
           ),
         }));
-        return { added, reordered: previousOrder !== nextOrder };
+        return {
+          added,
+          reordered: previousOrder !== nextOrder,
+          changes,
+          removed,
+        };
       },
 
       updateLesson: (courseId, lessonId, patch) =>
@@ -447,6 +522,44 @@ export const useStore = create<AppStore>()(
                 }
               : c,
           ),
+        })),
+
+      removeLessons: (courseId, lessonIds) => {
+        const course = get().courses.find((c) => c.id === courseId);
+        if (!course) return [];
+        const ids = new Set(lessonIds);
+        const items: RemovedLesson[] = [];
+        course.lessons.forEach((lesson, index) => {
+          if (ids.has(lesson.id)) items.push({ lesson, index });
+        });
+        if (!items.length) return [];
+        set((s) => ({
+          courses: s.courses.map((c) =>
+            c.id === courseId
+              ? {
+                  ...c,
+                  lessons: c.lessons.filter((l) => !ids.has(l.id)),
+                  updatedAt: Date.now(),
+                }
+              : c,
+          ),
+        }));
+        return items;
+      },
+
+      restoreLessons: (courseId, items) =>
+        set((s) => ({
+          courses: s.courses.map((c) => {
+            if (c.id !== courseId) return c;
+            const lessons = [...c.lessons];
+            for (const { lesson, index } of [...items].sort(
+              (a, b) => a.index - b.index,
+            )) {
+              if (lessons.some((l) => l.id === lesson.id)) continue;
+              lessons.splice(Math.min(Math.max(index, 0), lessons.length), 0, lesson);
+            }
+            return { ...c, lessons, updatedAt: Date.now() };
+          }),
         })),
 
       moveLesson: (courseId, from, to) =>
@@ -764,7 +877,7 @@ export const useStore = create<AppStore>()(
     }),
     {
       name: "rakkez-state-v1",
-      version: 5,
+      version: 6,
       migrate: (persisted: any) => {
         const state = persisted || {};
         return {

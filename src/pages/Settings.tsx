@@ -11,6 +11,7 @@ import {
   Languages,
   Moon,
   Palette,
+  Play,
   Save,
   Sun,
   Trash2,
@@ -259,6 +260,37 @@ export default function SettingsPage() {
               />
             </Field>
           </div>
+        </section>
+
+        {/* Player */}
+        <section className="panel">
+          <div className="section-head">
+            <h2>
+              <Play size={18} /> {t('settings.player')}
+            </h2>
+          </div>
+          <Toggle
+            checked={settings.useCustomControls}
+            onChange={(v) => updateSettings({ useCustomControls: v })}
+            label={t('settings.customControls')}
+            desc={t('settings.customControlsDesc')}
+          />
+          <div className="row gap-2 mt-2">
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                updateSettings({
+                  watchHiddenSections: [],
+                  watchCollapsedSections: [],
+                  autoNoteHidden: false,
+                })
+                pushToast(t('toast.settingsSaved'))
+              }}
+            >
+              <Eye size={15} /> {t('settings.resetWatchCards')}
+            </button>
+          </div>
+          <p className="field-hint mt-2">{t('settings.resetWatchCardsDesc')}</p>
         </section>
 
         {/* YouTube */}

@@ -60,7 +60,7 @@ import { CourseCard, type DropMode } from "../components/CourseCard";
 import { FolderModal, MoveToFolderModal } from "../components/FolderModals";
 import { courseStats, formatClock, formatTotal } from "../lib/utils";
 import { coursePlaylistId, fetchPlaylistLessons } from "../lib/playlistSync";
-import type { Course, Lesson } from "../types";
+import type { Course, Lesson, PlaylistSyncResult } from "../types";
 
 const EMOJIS = [
   "📚",
@@ -111,6 +111,8 @@ export default function CoursePage() {
   const setLessonsComplete = useStore((s) => s.setLessonsComplete);
   const updateLesson = useStore((s) => s.updateLesson);
   const deleteLesson = useStore((s) => s.deleteLesson);
+  const removeLessons = useStore((s) => s.removeLessons);
+  const restoreLessons = useStore((s) => s.restoreLessons);
   const moveLesson = useStore((s) => s.moveLesson);
   const toggleLessonOrder = useStore((s) => s.toggleLessonOrder);
   const apiKey = useStore((s) => s.settings.apiKey);
@@ -142,6 +144,8 @@ export default function CoursePage() {
   const [rangeOpen, setRangeOpen] = useState(false);
   const [rangeStart, setRangeStart] = useState(0);
   const [rangeEnd, setRangeEnd] = useState(0);
+  const [syncReport, setSyncReport] = useState<PlaylistSyncResult | null>(null);
+  const [confirmDeleteSelected, setConfirmDeleteSelected] = useState(false);
   const autoSyncedRef = useRef<Set<string>>(new Set());
 
   const [form, setForm] = useState({
@@ -236,11 +240,26 @@ export default function CoursePage() {
         useStore
           .getState()
           .updateCourse(current.id, { lastSyncedAt: Date.now() });
-        if (result.added > 0)
-          pushToast(t("toast.playlistSynced", { n: result.added }));
-        else if (result.reordered && manual)
+        if (manual) setSyncReport(result);
+        const undoRemoved = () => {
+          if (!result.removed.length) return;
+          restoreLessons(current.id, result.removed);
+          pushToast(t("course.restored", { n: result.removed.length }));
+        };
+        if (result.changes.length) {
+          pushToast(
+            t("toast.playlistChanges", { n: result.changes.length }),
+            "success",
+            result.removed.length
+              ? { label: t("course.undo"), onClick: undoRemoved }
+              : undefined,
+            result.removed.length ? 8000 : 3600,
+          );
+        } else if (result.reordered && manual) {
           pushToast(t("toast.playlistReordered"));
-        else if (manual) pushToast(t("toast.playlistUpToDate"), "info");
+        } else if (manual) {
+          pushToast(t("toast.playlistUpToDate"), "info");
+        }
       } catch (err) {
         console.error(err);
         if (manual) pushToast(t("toast.playlistSyncFail"), "error");
@@ -248,7 +267,7 @@ export default function CoursePage() {
         setSyncing(false);
       }
     },
-    [id, apiKey, pushToast, t],
+    [id, apiKey, pushToast, restoreLessons, t],
   );
 
   /* Check the source playlist automatically when the course is opened. */
@@ -388,6 +407,26 @@ export default function CoursePage() {
 
   const applySelected = (completed: boolean) => {
     if (bulkSet(selected, completed)) setSelected([]);
+  };
+
+  const deleteSelected = () => {
+    const items = removeLessons(course.id, selected);
+    setConfirmDeleteSelected(false);
+    if (!items.length) return;
+    setSelected([]);
+    setLastSelectedId(null);
+    pushToast(
+      t("course.undoDeleted", { n: items.length }),
+      "info",
+      {
+        label: t("course.undo"),
+        onClick: () => {
+          restoreLessons(course.id, items);
+          pushToast(t("course.restored", { n: items.length }));
+        },
+      },
+      8000,
+    );
   };
 
   const openRange = () => {
@@ -965,6 +1004,13 @@ export default function CoursePage() {
                   >
                     <X size={14} /> {t("course.markSelectedUndone")}
                   </button>
+                  <button
+                    className="btn btn-ghost btn-sm text-danger"
+                    disabled={!selected.length}
+                    onClick={() => setConfirmDeleteSelected(true)}
+                  >
+                    <Trash2 size={14} /> {t("course.deleteSelected")}
+                  </button>
                 </div>
               </div>
               <p className="bulk-hint muted">{t("course.selectHint")}</p>
@@ -1456,14 +1502,116 @@ export default function CoursePage() {
         onClose={() => setLessonToDelete(null)}
         onConfirm={() => {
           if (lessonToDelete) {
-            deleteLesson(course.id, lessonToDelete.id);
-            pushToast(t("toast.lessonDeleted"), "info");
+            const items = removeLessons(course.id, [lessonToDelete.id]);
+            setLessonToDelete(null);
+            if (items.length)
+              pushToast(
+                t("course.undoDeleted", { n: items.length }),
+                "info",
+                {
+                  label: t("course.undo"),
+                  onClick: () => {
+                    restoreLessons(course.id, items);
+                    pushToast(t("course.restored", { n: items.length }));
+                  },
+                },
+                8000,
+              );
           }
         }}
         title={t("course.deleteLessonTitle")}
         desc={t("course.deleteLessonDesc")}
         confirmLabel={t("common.delete")}
       />
+
+      <ConfirmDialog
+        open={confirmDeleteSelected}
+        onClose={() => setConfirmDeleteSelected(false)}
+        onConfirm={deleteSelected}
+        title={t("course.deleteSelectedTitle")}
+        desc={t("course.deleteSelectedDesc", { n: selected.length })}
+        confirmLabel={t("common.delete")}
+      />
+
+      <Modal
+        open={!!syncReport}
+        onClose={() => setSyncReport(null)}
+        title={t("course.playlistChanges")}
+        subtitle={
+          syncReport
+            ? t("toast.playlistChanges", { n: syncReport.changes.length })
+            : undefined
+        }
+        size="md"
+        footer={
+          <>
+            <button
+              className="btn btn-ghost"
+              onClick={() => setSyncReport(null)}
+            >
+              {t("common.close")}
+            </button>
+            {!!syncReport?.removed.length && (
+              <button
+                className="btn btn-secondary"
+                onClick={() => {
+                  restoreLessons(course.id, syncReport.removed);
+                  pushToast(
+                    t("course.restored", { n: syncReport.removed.length }),
+                  );
+                  setSyncReport(null);
+                }}
+              >
+                <RotateCcw size={15} /> {t("course.undo")} (
+                {syncReport.removed.length})
+              </button>
+            )}
+          </>
+        }
+      >
+        {syncReport && (
+          <div className="sync-report">
+            {syncReport.changes.length === 0 && (
+              <p className="muted">{t("course.playlistNoChanges")}</p>
+            )}
+            {syncReport.changes.map((change, i) => (
+              <div key={`${change.kind}-${i}`} className={`sync-change ${change.kind}`}>
+                <span className="sync-change-icon">
+                  {change.kind === "added" ? (
+                    <Plus size={14} />
+                  ) : change.kind === "removed" ? (
+                    <Trash2 size={14} />
+                  ) : change.kind === "title" ? (
+                    <Pencil size={14} />
+                  ) : (
+                    <Clock3 size={14} />
+                  )}
+                </span>
+                <span>
+                  {change.kind === "added"
+                    ? t("course.changeAdded", { n: 1 })
+                    : change.kind === "removed"
+                      ? t("course.changeRemoved", { title: change.title })
+                      : change.kind === "title"
+                        ? t("course.changeTitle", {
+                            from: change.from || "",
+                            to: change.to || "",
+                          })
+                        : t("course.changeDuration", { title: change.title })}
+                </span>
+              </div>
+            ))}
+            {syncReport.reordered && (
+              <div className="sync-change reordered">
+                <span className="sync-change-icon">
+                  <ArrowDownUp size={14} />
+                </span>
+                <span>{t("course.changeReordered")}</span>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

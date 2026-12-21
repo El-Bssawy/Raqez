@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { X, Check, AlertTriangle, Info, ChevronDown } from 'lucide-react'
+import { X, Check, AlertTriangle, Info, ChevronDown, RotateCcw } from 'lucide-react'
 import { useToasts } from '../store/toasts'
 import { useStore } from '../store/store'
 import { translate } from '../lib/i18n'
@@ -138,6 +138,15 @@ export function ConfirmDialog({
 /* Toaster                                                             */
 /* ------------------------------------------------------------------ */
 
+function ToastCountdown({ duration }: { duration: number }) {
+  const [left, setLeft] = useState(Math.ceil(duration / 1000))
+  useEffect(() => {
+    const id = window.setInterval(() => setLeft((v) => Math.max(0, v - 1)), 1000)
+    return () => window.clearInterval(id)
+  }, [duration])
+  return <span className="toast-countdown mono">{left}s</span>
+}
+
 export function Toaster() {
   const toasts = useToasts((s) => s.toasts)
   const remove = useToasts((s) => s.remove)
@@ -148,7 +157,21 @@ export function Toaster() {
           <span className="toast-icon">
             {toast.type === 'success' ? <Check size={16} /> : toast.type === 'error' ? <AlertTriangle size={16} /> : <Info size={16} />}
           </span>
-          <span>{toast.message}</span>
+          <span className="toast-message">{toast.message}</span>
+          {toast.action && (
+            <button
+              className="toast-action"
+              onClick={(e) => {
+                e.stopPropagation()
+                toast.action!.onClick()
+                remove(toast.id)
+              }}
+              title={toast.action.label}
+            >
+              <RotateCcw size={13} /> {toast.action.label}
+            </button>
+          )}
+          {toast.action && <ToastCountdown duration={toast.duration || 3600} />}
         </div>
       ))}
     </div>

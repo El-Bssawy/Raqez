@@ -52,6 +52,8 @@ export interface Course {
   sourceUrl?: string
   /** Last time the source playlist was checked for new videos. */
   lastSyncedAt?: number
+  /** Lesson keys seen in the playlist during the last sync (used to spot deletions). */
+  playlistKeys?: string[]
   createdAt: number
   updatedAt: number
 }
@@ -86,15 +88,59 @@ export interface Settings {
   timerVolume: number
   timerVideoUrl: string
   timerCustomAlarmName: string
+  /** Sections hidden/collapsed by the user on the watch page. */
+  watchHiddenSections: WatchSectionId[]
+  watchCollapsedSections: WatchSectionId[]
+  autoNoteHidden: boolean
+  /** Custom player UI instead of YouTube's built-in controls. */
+  useCustomControls: boolean
+  playerSpeed: number
+  playerVolume: number
+  playerMuted: boolean
+  playerLoop: boolean
+  /** Player width as a percentage of the watch column (50–100). */
+  playerWidth: number
+  theaterMode: boolean
 }
+
+export type WatchSectionId = 'mode' | 'pomodoro' | 'today' | 'lessons' | 'autoNote'
 
 /** Per-course, per-day time buckets. */
 export type CourseDaily = Record<string, Record<string, { study: number; leisure: number }>>
+
+export interface ToastAction {
+  label: string
+  onClick: () => void
+}
 
 export interface ToastItem {
   id: string
   message: string
   type: 'success' | 'error' | 'info'
+  action?: ToastAction
+  /** Lifetime in milliseconds; shown as a countdown when an action exists. */
+  duration?: number
+}
+
+export interface RemovedLesson {
+  lesson: Lesson
+  index: number
+}
+
+export type PlaylistChangeKind = 'added' | 'removed' | 'title' | 'duration'
+
+export interface PlaylistChange {
+  kind: PlaylistChangeKind
+  title: string
+  from?: string
+  to?: string
+}
+
+export interface PlaylistSyncResult {
+  added: number
+  reordered: boolean
+  changes: PlaylistChange[]
+  removed: RemovedLesson[]
 }
 
 export interface PlaylistVideo {

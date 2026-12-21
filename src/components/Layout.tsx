@@ -21,6 +21,7 @@ import { useStore } from '../store/store'
 import { useUI } from '../store/ui'
 import { useI18n, ProgressBar } from './ui'
 import { ThemeDock } from './Appearance'
+import { LogoMark } from './Logo'
 import { computeStreak, formatPrecise, longDate, todaySeconds } from '../lib/utils'
 
 const NAV = [
@@ -69,7 +70,7 @@ export function Layout() {
       <aside className={`sidebar ${drawerOpen ? 'open' : ''}`}>
         <div className="sidebar-top">
           <button className="brand" onClick={() => navigate('/')}>
-            <span className="brand-mark">ر</span>
+            <span className="brand-mark brand-logo"><LogoMark size={38} /></span>
             <span className="brand-text">
               <strong>{t('appName')}</strong>
               <small>{t('appTagline')}</small>
@@ -158,7 +159,7 @@ export function Layout() {
           </button>
           <div className="topbar-mobile-brand">
             <button className="brand compact" onClick={() => navigate('/')}>
-              <span className="brand-mark">ر</span>
+              <span className="brand-mark brand-logo"><LogoMark size={38} /></span>
               <strong>{t('appName')}</strong>
             </button>
           </div>
