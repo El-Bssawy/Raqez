@@ -1029,7 +1029,7 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
               !isLink &&
               !(lesson.kind === "local" && !localUrl) &&
               !unavailable && (
-                <div className="custom-controls">
+                <div className="custom-controls" dir="ltr">
                   <input
                     className="player-seek"
                     type="range"

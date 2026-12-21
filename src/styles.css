@@ -9018,6 +9018,7 @@ button.note-time:hover {
   padding: 9px 12px 11px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   background: linear-gradient(180deg, rgba(10, 10, 18, 0.92), #05050b);
+  direction: ltr;
 }
 
 .player-seek {
@@ -9028,6 +9029,7 @@ button.note-time:hover {
   border-radius: 999px;
   outline: none;
   cursor: pointer;
+  direction: ltr;
 }
 
 .player-seek::-webkit-slider-thumb {
@@ -9054,6 +9056,7 @@ button.note-time:hover {
   gap: 6px;
   flex-wrap: wrap;
   margin-top: 9px;
+  direction: ltr;
 }
 
 .player-btn {
@@ -9083,6 +9086,7 @@ button.note-time:hover {
   height: 4px;
   accent-color: var(--accent);
   cursor: pointer;
+  direction: ltr;
 }
 
 .player-time {
