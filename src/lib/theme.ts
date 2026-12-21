@@ -24,7 +24,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   { id: 'slate', accent: '#94a3b8', accent2: '#e2e8f0' },
 ]
 
-export const DEFAULT_PALETTE = ACCENT_PALETTES[0]
+export const DEFAULT_PALETTE = ACCENT_PALETTES[3]
 
 export function paletteById(id: string): AccentPalette | undefined {
   return ACCENT_PALETTES.find((p) => p.id === id)

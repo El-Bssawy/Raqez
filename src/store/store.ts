@@ -20,6 +20,8 @@ export const defaultSettings: Settings = {
   accentPalette: DEFAULT_PALETTE.id,
   accentColor: DEFAULT_PALETTE.accent,
   accentColor2: DEFAULT_PALETTE.accent2,
+  colorHistory: [],
+  pinnedColors: [],
   apiKey: "",
   apiKeyValid: false,
   autoComplete: true,
@@ -881,7 +883,7 @@ export const useStore = create<AppStore>()(
     }),
     {
       name: "rakkez-state-v1",
-      version: 7,
+      version: 8,
       migrate: (persisted: any) => {
         const state = persisted || {};
         return {

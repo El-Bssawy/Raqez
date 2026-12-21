@@ -68,6 +68,10 @@ export interface Settings {
   accentColor: string
   /** Secondary accent hex color used for gradients and highlights. */
   accentColor2: string
+  /** Last 10 chosen accent colors, newest first (oldest unpinned one drops). */
+  colorHistory: string[]
+  /** Colors the user pinned so they are never dropped from the history. */
+  pinnedColors: string[]
   apiKey: string
   /** True only after the saved key was confirmed working against the YouTube API. */
   apiKeyValid: boolean

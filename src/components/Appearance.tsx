@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Check,
   Dices,
+  History,
   Moon,
   Palette,
+  Pin,
+  PinOff,
   RotateCcw,
   Sparkles,
   Sun,
@@ -11,6 +14,7 @@ import {
 } from 'lucide-react'
 import { useStore } from '../store/store'
 import { useI18n } from './ui'
+import { LogoMark } from './Logo'
 import {
   ACCENT_PALETTES,
   DEFAULT_PALETTE,
@@ -49,6 +53,46 @@ function PaletteChip({
   )
 }
 
+function HistorySwatch({
+  hex,
+  active,
+  pinned,
+  onApply,
+  onTogglePin,
+}: {
+  hex: string
+  active: boolean
+  pinned: boolean
+  onApply: () => void
+  onTogglePin: () => void
+}) {
+  const { t } = useI18n()
+  return (
+    <div className={`history-swatch ${active ? 'active' : ''} ${pinned ? 'pinned' : ''}`}>
+      <button
+        type="button"
+        className="history-color"
+        style={{ background: `linear-gradient(135deg, ${hex}, ${deriveAccent2(hex)})` }}
+        onClick={onApply}
+        title={t('appearance.applyColor')}
+        aria-label={`${hex} — ${t('appearance.applyColor')}`}
+      >
+        {active && <Check size={14} strokeWidth={3} />}
+      </button>
+      <button
+        type="button"
+        className="history-pin"
+        onClick={onTogglePin}
+        title={pinned ? t('appearance.unpin') : t('appearance.pin')}
+        aria-label={pinned ? t('appearance.unpin') : t('appearance.pin')}
+        aria-pressed={pinned}
+      >
+        {pinned ? <Pin size={12} fill="currentColor" /> : <PinOff size={12} />}
+      </button>
+    </div>
+  )
+}
+
 export function ColorStudio({ showTheme = false }: { showTheme?: boolean }) {
   const { t } = useI18n()
   const settings = useStore((s) => s.settings)
@@ -56,18 +100,45 @@ export function ColorStudio({ showTheme = false }: { showTheme?: boolean }) {
   const [hex, setHex] = useState((settings.accentColor || DEFAULT_PALETTE.accent).toUpperCase())
   const [invalid, setInvalid] = useState(false)
   const colorRef = useRef<HTMLInputElement>(null)
+  const history = settings.colorHistory || []
+  const pinned = settings.pinnedColors || []
 
   useEffect(() => {
     setHex((settings.accentColor || DEFAULT_PALETTE.accent).toUpperCase())
     setInvalid(false)
   }, [settings.accentColor])
 
-  const applyPalette = (palette: AccentPalette) => {
+  /** Save every chosen color, newest first; only the 10 latest stay, pinned ones never drop. */
+  const remember = (color: string, second: string, palette: string) => {
+    const clean = normalizeHex(color)
+    if (!clean) return
+    const nextHistory = pinned.includes(clean)
+      ? history
+      : [clean, ...history.filter((c) => c !== clean)].slice(0, 10)
     updateSettings({
-      accentPalette: palette.id,
-      accentColor: palette.accent,
-      accentColor2: palette.accent2,
+      accentPalette: palette,
+      accentColor: clean,
+      accentColor2: normalizeHex(second) || deriveAccent2(clean),
+      colorHistory: nextHistory,
     })
+  }
+
+  const togglePin = (color: string) => {
+    const clean = normalizeHex(color)
+    if (!clean) return
+    const wasPinned = pinned.includes(clean)
+    updateSettings({
+      pinnedColors: wasPinned
+        ? pinned.filter((c) => c !== clean)
+        : [...pinned, clean],
+      colorHistory: wasPinned
+        ? [clean, ...history.filter((c) => c !== clean)].slice(0, 10)
+        : history.filter((c) => c !== clean),
+    })
+  }
+
+  const applyPalette = (palette: AccentPalette) => {
+    remember(palette.accent, palette.accent2, palette.id)
   }
 
   const applyCustom = (value: string) => {
@@ -78,11 +149,7 @@ export function ColorStudio({ showTheme = false }: { showTheme?: boolean }) {
     }
     setInvalid(false)
     setHex(color.toUpperCase())
-    updateSettings({
-      accentPalette: 'custom',
-      accentColor: color,
-      accentColor2: deriveAccent2(color),
-    })
+    remember(color, deriveAccent2(color), 'custom')
   }
 
   const commitHex = () => {
@@ -94,6 +161,21 @@ export function ColorStudio({ showTheme = false }: { showTheme?: boolean }) {
 
   return (
     <div className="color-studio">
+      <div
+        className="studio-hero"
+        style={{
+          background: `linear-gradient(130deg, ${settings.accentColor}, ${settings.accentColor2})`,
+        }}
+      >
+        <span className="studio-hero-shine" />
+        <div className="studio-hero-copy">
+          <span>{t('appearance.title')}</span>
+          <strong dir="ltr">{(settings.accentColor || DEFAULT_PALETTE.accent).toUpperCase()}</strong>
+          <small>{t('appearance.subtitle')}</small>
+        </div>
+        <span className="studio-hero-orb" />
+      </div>
+
       {showTheme && (
         <div className="studio-block">
           <span className="studio-label">{t('settings.theme')}</span>
@@ -184,10 +266,45 @@ export function ColorStudio({ showTheme = false }: { showTheme?: boolean }) {
         {invalid && <p className="studio-error">{t('appearance.invalidHex')}</p>}
       </div>
 
+      <div className="studio-block studio-history-block">
+        <div className="studio-head">
+          <span className="studio-label">
+            <History size={14} /> {t('appearance.history')}
+          </span>
+          <span className="studio-count mono">{history.length}/10</span>
+        </div>
+        <p className="studio-hint">{t('appearance.historyHint')}</p>
+        <div className="history-grid">
+          {pinned.map((color) => (
+            <HistorySwatch
+              key={`pin-${color}`}
+              hex={color}
+              pinned
+              active={settings.accentColor.toLowerCase() === color.toLowerCase()}
+              onApply={() => applyCustom(color)}
+              onTogglePin={() => togglePin(color)}
+            />
+          ))}
+          {history.map((color) => (
+            <HistorySwatch
+              key={`recent-${color}`}
+              hex={color}
+              pinned={false}
+              active={settings.accentColor.toLowerCase() === color.toLowerCase()}
+              onApply={() => applyCustom(color)}
+              onTogglePin={() => togglePin(color)}
+            />
+          ))}
+          {!pinned.length && !history.length && (
+            <span className="history-empty">{t('appearance.historyEmpty')}</span>
+          )}
+        </div>
+      </div>
+
       <div className="studio-preview">
         <span className="studio-preview-glow" />
         <div className="studio-preview-head">
-          <span className="studio-preview-avatar">ر</span>
+          <span className="studio-preview-avatar"><LogoMark size={30} /></span>
           <div>
             <strong>{t('appearance.previewTitle')}</strong>
             <span>{t('appearance.previewMeta')}</span>
