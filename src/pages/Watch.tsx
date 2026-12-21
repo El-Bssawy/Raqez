@@ -22,23 +22,16 @@ import {
   FileVideo,
   Flame,
   ListVideo,
-  Maximize2,
-  Minimize2,
   NotebookPen,
   Pause,
-  PictureInPicture2,
   Play,
   Plus,
-  Repeat2,
   RotateCcw,
-  RotateCw,
   Share2,
   SlidersHorizontal,
   Sparkles,
   Timer,
   Trash2,
-  Volume2,
-  VolumeX,
   X,
 } from "lucide-react";
 import { useStore } from "../store/store";
@@ -187,11 +180,8 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
 
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(lesson.position || 0);
-  const [duration, setDuration] = useState(lesson.duration || 0);
   const [unavailable, setUnavailable] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [controlsVisible, setControlsVisible] = useState(true);
-  const controlsHideRef = useRef<number | null>(null);
   const [notesOpen, setNotesOpen] = useState(true);
   const [session, setSession] = useState(0);
   const [noteText, setNoteText] = useState("");
@@ -314,38 +304,22 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
           videoId: lesson.videoId,
           playerVars: {
             autoplay: 0,
-            controls: settings.useCustomControls ? 0 : 1,
-            disablekb: settings.useCustomControls ? 1 : 0,
-            fs: settings.useCustomControls ? 0 : 1,
+            controls: 1,
+            disablekb: 0,
+            fs: 1,
             iv_load_policy: 3,
             rel: 0,
             modestbranding: 1,
             playsinline: 1,
             enablejsapi: 1,
             origin: window.location.origin,
-            loop:
-              settings.useCustomControls && settings.playerLoop && lesson.videoId
-                ? 1
-                : 0,
-            ...(settings.useCustomControls && settings.playerLoop && lesson.videoId
-              ? { playlist: lesson.videoId }
-              : {}),
           },
           events: {
             onReady: () => {
               if (cancelled) return;
               ytRef.current = player;
-              try {
-                const saved = useStore.getState().settings;
-                player.setVolume?.(Math.round(saved.playerVolume * 100));
-                saved.playerMuted ? player.mute?.() : player.unMute?.();
-                player.setPlaybackRate?.(saved.playerSpeed);
-              } catch {
-                /* ignore */
-              }
               const realDuration = player.getDuration?.() || 0;
               if (realDuration > 1) {
-                setDuration(realDuration);
                 const stored = lesson.duration || 0;
                 if (Math.abs(realDuration - stored) > 2) {
                   useStore.getState().updateLesson(course.id, lesson.id, {
@@ -407,14 +381,7 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
       ytRef.current = null;
       host.innerHTML = "";
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    lesson.id,
-    isYT,
-    course.id,
-    settings.useCustomControls,
-    settings.playerLoop,
-  ]);
+  }, [lesson.id, isYT, course.id]);
 
   useEffect(() => {
     if (!isYT) return;
@@ -423,9 +390,6 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
       if (player?.getCurrentTime) {
         const time = player.getCurrentTime();
         if (typeof time === "number" && time > 0) setCurrentTime(time);
-        const realDuration = player.getDuration?.();
-        if (typeof realDuration === "number" && realDuration > 1)
-          setDuration(realDuration);
       }
     }, 800);
     return () => clearInterval(id);
@@ -445,8 +409,6 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
     }
     setPlaying(false);
     playingRef.current = false;
-    setControlsVisible(true);
-    if (controlsHideRef.current) window.clearTimeout(controlsHideRef.current);
   }, [isYT]);
 
   const resumePlayback = useCallback(() => {
@@ -609,31 +571,6 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
     else resumePlayback();
   };
 
-  const pokeControls = useCallback(() => {
-    setControlsVisible(true);
-    if (controlsHideRef.current) window.clearTimeout(controlsHideRef.current);
-    if (fullscreen) {
-      controlsHideRef.current = window.setTimeout(() => {
-        if (playingRef.current) setControlsVisible(false);
-      }, 2500);
-    }
-  }, [fullscreen]);
-
-  useEffect(() => {
-    if (!fullscreen) {
-      setControlsVisible(true);
-      if (controlsHideRef.current) window.clearTimeout(controlsHideRef.current);
-      return;
-    }
-    pokeControls();
-  }, [fullscreen, pokeControls]);
-
-  useEffect(() => {
-    return () => {
-      if (controlsHideRef.current) window.clearTimeout(controlsHideRef.current);
-    };
-  }, []);
-
   const toggleFullscreen = async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -657,81 +594,6 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
     setCurrentTime(target);
     currentTimeRef.current = target;
   };
-
-  const skip = (delta: number) => {
-    const max = duration > 0 ? duration : Number.MAX_SAFE_INTEGER;
-    seekTo(Math.min(max, Math.max(0, getTime() + delta)));
-  };
-
-  const changeVolume = (value: number) => {
-    const volume = Math.max(0, Math.min(1, value));
-    updateSettings({ playerVolume: volume, playerMuted: volume === 0 });
-    if (isYT) {
-      try {
-        ytRef.current?.setVolume?.(Math.round(volume * 100));
-        if (volume > 0) ytRef.current?.unMute?.();
-        else ytRef.current?.mute?.();
-      } catch {
-        /* ignore */
-      }
-    } else if (videoRef.current) {
-      videoRef.current.volume = volume;
-      videoRef.current.muted = volume === 0;
-    }
-  };
-
-  const toggleMute = () => changeVolume(settings.playerMuted ? settings.playerVolume || 0.8 : 0);
-
-  const changeSpeed = (value: number) => {
-    updateSettings({ playerSpeed: value });
-    if (isYT) {
-      try {
-        ytRef.current?.setPlaybackRate?.(value);
-      } catch {
-        /* ignore */
-      }
-    } else if (videoRef.current) {
-      videoRef.current.playbackRate = value;
-    }
-  };
-
-  const toggleLoop = () => updateSettings({ playerLoop: !settings.playerLoop });
-  const toggleTheater = () => updateSettings({ theaterMode: !settings.theaterMode });
-
-  const requestPip = async () => {
-    try {
-      if (document.pictureInPictureElement) await document.exitPictureInPicture();
-      else await (videoRef.current as HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> })?.requestPictureInPicture?.();
-    } catch {
-      /* ignore */
-    }
-  };
-
-  useEffect(() => {
-    if (isYT) {
-      try {
-        ytRef.current?.setVolume?.(Math.round(settings.playerVolume * 100));
-        settings.playerMuted
-          ? ytRef.current?.mute?.()
-          : ytRef.current?.unMute?.();
-        ytRef.current?.setPlaybackRate?.(settings.playerSpeed);
-      } catch {
-        /* ignore */
-      }
-    } else if (videoRef.current) {
-      videoRef.current.volume = settings.playerVolume;
-      videoRef.current.muted = settings.playerMuted;
-      videoRef.current.playbackRate = settings.playerSpeed;
-      videoRef.current.loop = settings.playerLoop;
-    }
-  }, [
-    isYT,
-    settings.playerVolume,
-    settings.playerMuted,
-    settings.playerSpeed,
-    settings.playerLoop,
-    localUrl,
-  ]);
 
   useEffect(() => {
     const onChange = () => setFullscreen(!!document.fullscreenElement);
@@ -782,7 +644,6 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
     localUrlRef.current = null;
     setLocalUrl(null);
     setLocalName("");
-    setDuration(lesson.duration || 0);
     setCurrentTime(lesson.position || 0);
     currentTimeRef.current = lesson.position || 0;
     restoredRef.current = false;
@@ -811,14 +672,6 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
         setNotesOpen((v) => !v);
       } else if (e.key.toLowerCase() === "m") {
         markComplete();
-      } else if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        skip(-10);
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        skip(10);
-      } else if (e.key.toLowerCase() === "t") {
-        toggleTheater();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -830,7 +683,7 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
   const pomoPercent =
     pomoTotal > 0 ? ((pomoTotal - pomoLeft) / pomoTotal) * 100 : 0;
 
-  const pageClass = `watch-page ${notesOpen ? "notes-open" : ""} ${settings.theaterMode ? "theater" : ""}`;
+  const pageClass = `watch-page ${notesOpen ? "notes-open" : ""}`;
   const internalLink = lesson.url?.startsWith("/");
 
   const modeOptions: Array<{
@@ -917,16 +770,9 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
           </div>
 
           <div
-            className={`player-shell ${fullscreen ? "is-fullscreen" : ""} custom-player ${fullscreen && settings.useCustomControls && !controlsVisible ? "chrome-hidden" : ""}`}
+            className={`player-shell ${fullscreen ? "is-fullscreen" : ""}`}
             ref={shellRef}
-            style={{
-              width: settings.theaterMode ? "100%" : `${settings.playerWidth}%`,
-            }}
-            onMouseMove={pokeControls}
-            onTouchStart={pokeControls}
-            onMouseLeave={() => {
-              if (fullscreen && playingRef.current) setControlsVisible(false);
-            }}
+            style={{ width: `${settings.playerWidth}%` }}
           >
             <div className="video-frame">
               {isYT && <div className="yt-host" ref={ytHostRef} />}
@@ -939,12 +785,11 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
                   poster={lesson.thumbnail}
                   playsInline
                   preload="metadata"
-                  controls={!settings.useCustomControls}
+                  controls
                   onLoadedMetadata={(e) => {
                     const video = e.currentTarget;
                     const realDuration = video.duration;
                     if (Number.isFinite(realDuration) && realDuration > 0) {
-                      setDuration(realDuration);
                       if (Math.abs(realDuration - (lesson.duration || 0)) > 2) {
                         useStore.getState().updateLesson(course.id, lesson.id, {
                           duration: Math.round(realDuration),
@@ -1059,124 +904,6 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
               </div>
             )}
 
-            {settings.useCustomControls &&
-              !isLink &&
-              !(lesson.kind === "local" && !localUrl) &&
-              !unavailable && (
-                <div className={`custom-controls ${fullscreen && !controlsVisible ? "hidden" : ""}`} dir="ltr">
-                  <input
-                    className="player-seek"
-                    type="range"
-                    min={0}
-                    max={Math.max(1, duration || 1)}
-                    step={0.1}
-                    value={Math.min(currentTime, duration || 0)}
-                    onChange={(e) => seekTo(Number(e.target.value))}
-                    aria-label={t("watch.currentTime")}
-                    style={{
-                      background: `linear-gradient(to right, var(--accent) 0%, var(--accent) ${duration ? (currentTime / duration) * 100 : 0}%, var(--surface-2) ${duration ? (currentTime / duration) * 100 : 0}%, var(--surface-2) 100%)`,
-                    }}
-                  />
-                  <div className="custom-controls-row">
-                    <button
-                      className="player-btn"
-                      onClick={togglePlay}
-                      title={playing ? t("watch.pauseBtn") : t("watch.play")}
-                    >
-                      {playing ? <Pause size={17} /> : <Play size={17} />}
-                    </button>
-                    <button
-                      className="player-btn"
-                      onClick={() => skip(-10)}
-                      title={t("watch.rewind")}
-                    >
-                      <RotateCcw size={16} />
-                    </button>
-                    <button
-                      className="player-btn"
-                      onClick={() => skip(10)}
-                      title={t("watch.forward")}
-                    >
-                      <RotateCw size={16} />
-                    </button>
-                    <button
-                      className="player-btn"
-                      onClick={toggleMute}
-                      title={settings.playerMuted ? t("watch.unmute") : t("watch.mute")}
-                    >
-                      {settings.playerMuted ? (
-                        <VolumeX size={16} />
-                      ) : (
-                        <Volume2 size={16} />
-                      )}
-                    </button>
-                    <input
-                      className="player-volume"
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      value={settings.playerMuted ? 0 : settings.playerVolume}
-                      onChange={(e) => changeVolume(Number(e.target.value))}
-                      aria-label={t("watch.volume")}
-                    />
-                    <span className="player-time mono">
-                      {formatClock(currentTime)} / {formatClock(duration)}
-                    </span>
-                    <select
-                      className="player-speed"
-                      value={settings.playerSpeed}
-                      onChange={(e) => changeSpeed(Number(e.target.value))}
-                      aria-label={t("watch.speed")}
-                      title={t("watch.speed")}
-                    >
-                      {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
-                        <option key={rate} value={rate}>
-                          {rate}×
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      className={`player-btn ${settings.playerLoop ? "active" : ""}`}
-                      onClick={toggleLoop}
-                      title={t("watch.loop")}
-                    >
-                      <Repeat2 size={16} />
-                    </button>
-                    {!isYT && isNative && (
-                      <button
-                        className="player-btn"
-                        onClick={() => void requestPip()}
-                        title={t("watch.pip")}
-                      >
-                        <PictureInPicture2 size={16} />
-                      </button>
-                    )}
-                    <button
-                      className={`player-btn ${settings.theaterMode ? "active" : ""}`}
-                      onClick={toggleTheater}
-                      title={
-                        settings.theaterMode
-                          ? t("watch.theaterOff")
-                          : t("watch.theaterOn")
-                      }
-                    >
-                      {settings.theaterMode ? (
-                        <Minimize2 size={16} />
-                      ) : (
-                        <Maximize2 size={16} />
-                      )}
-                    </button>
-                    <button
-                      className="player-btn"
-                      onClick={() => void toggleFullscreen()}
-                      title={fullscreen ? t("watch.exitFullscreen") : t("watch.fullscreen")}
-                    >
-                      {fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-                    </button>
-                  </div>
-                </div>
-              )}
           </div>
 
           <div className="lesson-tools">
@@ -1655,9 +1382,6 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
             />
           ))}
         </div>
-        {settings.useCustomControls && (
-          <p className="field-hint mt-2">{t("watch.controlsHint")}</p>
-        )}
       </Modal>
     </div>
   );

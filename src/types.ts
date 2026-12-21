@@ -98,15 +98,8 @@ export interface Settings {
   watchHiddenSections: WatchSectionId[]
   watchCollapsedSections: WatchSectionId[]
   autoNoteHidden: boolean
-  /** Custom player UI instead of YouTube's built-in controls. */
-  useCustomControls: boolean
-  playerSpeed: number
-  playerVolume: number
-  playerMuted: boolean
-  playerLoop: boolean
   /** Player width as a percentage of the watch column (50–100). */
   playerWidth: number
-  theaterMode: boolean
 }
 
 export type WatchSectionId = 'mode' | 'pomodoro' | 'today' | 'lessons' | 'autoNote'

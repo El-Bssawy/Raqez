@@ -43,20 +43,30 @@ export const defaultSettings: Settings = {
   watchHiddenSections: [],
   watchCollapsedSections: [],
   autoNoteHidden: false,
-  useCustomControls: true,
-  playerSpeed: 1,
-  playerVolume: 0.8,
-  playerMuted: false,
-  playerLoop: false,
   playerWidth: 100,
-  theaterMode: false,
 };
+
+/** Player preferences that belonged to the removed custom controls. */
+const LEGACY_PLAYER_SETTINGS = [
+  "useCustomControls",
+  "playerSpeed",
+  "playerVolume",
+  "playerMuted",
+  "playerLoop",
+  "theaterMode",
+] as const;
 
 /** Merge a (possibly old) settings object with the current defaults. */
 function mergeSettings(patch?: Partial<Settings> | null): Settings {
+  const source = { ...(patch || {}) } as Record<string, unknown>;
+  const legacy = new Set<string>(LEGACY_PLAYER_SETTINGS);
+  for (const key of Object.keys(source)) {
+    if (source[key] === undefined || legacy.has(key)) delete source[key];
+  }
+  const current = source as Partial<Settings>;
   return {
     ...defaultSettings,
-    ...(patch || {}),
+    ...current,
     pomodoroModeMinutes: {
       ...defaultSettings.pomodoroModeMinutes,
       ...(patch?.pomodoroModeMinutes || {}),

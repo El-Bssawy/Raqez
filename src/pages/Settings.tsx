@@ -297,13 +297,7 @@ export default function SettingsPage() {
               <Play size={18} /> {t('settings.player')}
             </h2>
           </div>
-          <Toggle
-            checked={settings.useCustomControls}
-            onChange={(v) => updateSettings({ useCustomControls: v })}
-            label={t('settings.customControls')}
-            desc={t('settings.customControlsDesc')}
-          />
-          <div className="row gap-2 mt-2">
+          <div className="row mt-2">
             <button
               className="btn btn-secondary btn-sm"
               onClick={() => {
