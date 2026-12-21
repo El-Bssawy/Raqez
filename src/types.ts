@@ -69,6 +69,8 @@ export interface Settings {
   /** Secondary accent hex color used for gradients and highlights. */
   accentColor2: string
   apiKey: string
+  /** True only after the saved key was confirmed working against the YouTube API. */
+  apiKeyValid: boolean
   autoComplete: boolean
   autoResume: boolean
   pomodoroWork: number

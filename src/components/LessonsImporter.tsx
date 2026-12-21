@@ -111,6 +111,7 @@ function ImporterBody({
 }) {
   const closeImporter = useUI((s) => s.closeImporter);
   const apiKey = useStore((s) => s.settings.apiKey);
+  const apiKeyValid = useStore((s) => s.settings.apiKeyValid);
   const createCourse = useStore((s) => s.createCourse);
   const addLessons = useStore((s) => s.addLessons);
   const pushToast = useToasts((s) => s.push);
@@ -190,8 +191,8 @@ function ImporterBody({
       console.error(err);
       setPreview([]);
       fail(
-        t(apiKey ? "add.playlistFailWithKey" : "add.playlistFail"),
-        !apiKey,
+        t(apiKeyValid ? "add.playlistFailWithKey" : "add.playlistFail"),
+        !apiKeyValid,
       );
     } finally {
       setFetching(false);
@@ -253,7 +254,7 @@ function ImporterBody({
     } catch (err) {
       console.error(err);
       setPreview([]);
-      fail(t("common.error"), !apiKey);
+      fail(t("common.error"), !apiKeyValid);
     } finally {
       setFetching(false);
       setProgress(null);
@@ -525,7 +526,7 @@ function ImporterBody({
           <AlertTriangle size={18} />
           <div>
             <strong>{error}</strong>
-            {errorHint && !apiKey && (
+            {errorHint && !apiKeyValid && (
               <>
                 <p>{t("add.apiKeyTip")}</p>
                 <button
@@ -584,7 +585,7 @@ function ImporterBody({
         </div>
       )}
 
-      {!preview.length && !fetching && tab !== "manual" && !apiKey && (
+      {!preview.length && !fetching && tab !== "manual" && !apiKeyValid && (
         <div className="import-tip">
           <ListVideo size={18} />
           <p>{t("add.apiKeyTip")}</p>

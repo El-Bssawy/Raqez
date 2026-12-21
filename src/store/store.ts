@@ -21,6 +21,7 @@ export const defaultSettings: Settings = {
   accentColor: DEFAULT_PALETTE.accent,
   accentColor2: DEFAULT_PALETTE.accent2,
   apiKey: "",
+  apiKeyValid: false,
   autoComplete: true,
   autoResume: true,
   pomodoroWork: 25,
@@ -814,6 +815,9 @@ export const useStore = create<AppStore>()(
       updateSettings: (patch) =>
         set((s) => {
           const next = { ...s.settings, ...patch };
+          // A changed key must be re-verified before we trust it again.
+          if (patch.apiKey !== undefined && patch.apiKeyValid === undefined)
+            next.apiKeyValid = false;
           if (patch.pomodoroModeMinutes) {
             next.pomodoroModeMinutes = {
               ...s.settings.pomodoroModeMinutes,
@@ -877,7 +881,7 @@ export const useStore = create<AppStore>()(
     }),
     {
       name: "rakkez-state-v1",
-      version: 6,
+      version: 7,
       migrate: (persisted: any) => {
         const state = persisted || {};
         return {

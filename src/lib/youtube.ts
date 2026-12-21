@@ -315,6 +315,41 @@ async function fetchViaDataApi(
   };
 }
 
+export interface ApiKeyValidation {
+  valid: boolean;
+  /** Short reason from YouTube, shown when the key could not be verified. */
+  message?: string;
+}
+
+/**
+ * Confirms a saved key really works before the "need an API key" hint is hidden.
+ * A cheap `videos.list` call returns 200 for a valid key (even with no results),
+ * and 400/403 for a missing, restricted or over-quota key.
+ */
+export async function validateApiKey(
+  apiKey: string,
+): Promise<ApiKeyValidation> {
+  const key = apiKey.trim();
+  if (!key) return { valid: false };
+  try {
+    const res = await fetchWithTimeout(
+      `https://www.googleapis.com/youtube/v3/videos?part=id&id=dQw4w9WgXcQ&key=${encodeURIComponent(key)}`,
+      12000,
+    );
+    if (res.ok) return { valid: true };
+    const data = await res.json().catch(() => null);
+    return {
+      valid: false,
+      message: data?.error?.message || `HTTP ${res.status}`,
+    };
+  } catch (err) {
+    return {
+      valid: false,
+      message: err instanceof Error ? err.message : "Network error",
+    };
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Invidious (no key needed)                                           */
 /* ------------------------------------------------------------------ */

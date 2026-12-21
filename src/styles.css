@@ -4623,6 +4623,15 @@ button.chip:hover {
   border-color: var(--border-strong);
 }
 
+.note-item.note-clickable {
+  cursor: pointer;
+}
+
+.note-item.note-clickable:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .note-time {
   display: inline-flex;
   align-items: center;
@@ -9019,6 +9028,27 @@ button.note-time:hover {
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   background: linear-gradient(180deg, rgba(10, 10, 18, 0.92), #05050b);
   direction: ltr;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.player-shell.is-fullscreen .custom-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  padding: 28px 14px 12px;
+  background: linear-gradient(180deg, transparent, rgba(5, 5, 11, 0.92) 42%, rgba(5, 5, 11, 0.98));
+}
+
+.player-shell.is-fullscreen .custom-controls.hidden {
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+}
+
+.player-shell.is-fullscreen.chrome-hidden {
+  cursor: none;
 }
 
 .player-seek {

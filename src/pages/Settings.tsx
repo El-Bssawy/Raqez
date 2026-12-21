@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  AlertTriangle,
   BookOpenCheck,
+  CheckCircle2,
   Database,
   Download,
   Eye,
@@ -9,6 +11,7 @@ import {
   Info,
   KeyRound,
   Languages,
+  Loader2,
   Moon,
   Palette,
   Play,
@@ -23,6 +26,7 @@ import { useToasts } from '../store/toasts'
 import { Field, ProgressBar, Toggle, useI18n } from '../components/ui'
 import { ColorStudio } from '../components/Appearance'
 import { downloadFile, formatBytes, todayKey } from '../lib/utils'
+import { validateApiKey } from '../lib/youtube'
 
 const APP_VERSION = '1.0.0'
 const STORAGE_BUDGET = 5 * 1024 * 1024
@@ -41,10 +45,16 @@ export default function SettingsPage() {
   const [apiKey, setApiKey] = useState(settings.apiKey)
   const [showKey, setShowKey] = useState(false)
   const [confirmText, setConfirmText] = useState('')
+  const [keyCheck, setKeyCheck] = useState<'idle' | 'checking' | 'valid' | 'invalid'>('idle')
+  const [keyError, setKeyError] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => setName(settings.name), [settings.name])
-  useEffect(() => setApiKey(settings.apiKey), [settings.apiKey])
+  useEffect(() => {
+    setApiKey(settings.apiKey)
+    setKeyCheck(settings.apiKeyValid ? 'valid' : 'idle')
+    setKeyError('')
+  }, [settings.apiKey, settings.apiKeyValid])
 
   const storageBytes = useMemo(() => {
     try {
@@ -64,9 +74,27 @@ export default function SettingsPage() {
     pushToast(t('toast.settingsSaved'))
   }
 
-  const saveKey = () => {
-    updateSettings({ apiKey: apiKey.trim() })
-    pushToast(t('settings.apiKeySaved'))
+  const saveKey = async () => {
+    const trimmed = apiKey.trim()
+    if (!trimmed) {
+      updateSettings({ apiKey: '', apiKeyValid: false })
+      setKeyCheck('idle')
+      setKeyError('')
+      pushToast(t('toast.settingsSaved'))
+      return
+    }
+    setKeyCheck('checking')
+    setKeyError('')
+    const result = await validateApiKey(trimmed)
+    updateSettings({ apiKey: trimmed, apiKeyValid: result.valid })
+    if (result.valid) {
+      setKeyCheck('valid')
+      pushToast(t('settings.apiKeyVerified'))
+    } else {
+      setKeyCheck('invalid')
+      setKeyError(result.message || t('settings.apiKeyInvalid'))
+      pushToast(t('settings.apiKeyInvalid'), 'error')
+    }
   }
 
   const exportBackup = () => {
@@ -299,7 +327,12 @@ export default function SettingsPage() {
             <h2>
               <KeyRound size={18} /> {t('settings.youtube')}
             </h2>
-            {settings.apiKey && <span className="status done">{t('settings.apiKeySaved')}</span>}
+            {settings.apiKey && settings.apiKeyValid && (
+              <span className="status done"><CheckCircle2 size={13} /> {t('settings.apiKeyVerified')}</span>
+            )}
+            {settings.apiKey && !settings.apiKeyValid && (
+              <span className="status warn"><AlertTriangle size={13} /> {t('settings.apiKeyUnverified')}</span>
+            )}
           </div>
           <Field label={t('settings.apiKey')} hint={t('settings.apiKeyDesc')}>
             <div className="input-row">
@@ -308,7 +341,11 @@ export default function SettingsPage() {
                 dir="ltr"
                 type={showKey ? 'text' : 'password'}
                 value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
+                onChange={(e) => {
+                  setApiKey(e.target.value)
+                  setKeyCheck('idle')
+                  setKeyError('')
+                }}
                 placeholder={t('settings.apiKeyPlaceholder')}
                 autoComplete="off"
                 spellCheck={false}
@@ -321,10 +358,18 @@ export default function SettingsPage() {
               >
                 {showKey ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
-              <button className="btn btn-secondary" onClick={saveKey} disabled={apiKey.trim() === settings.apiKey.trim()}>
-                <Save size={16} /> {t('common.save')}
+              <button
+                className="btn btn-secondary"
+                onClick={() => void saveKey()}
+                disabled={keyCheck === 'checking' || (apiKey.trim() === settings.apiKey.trim() && (apiKey.trim() === '' || settings.apiKeyValid))}
+              >
+                {keyCheck === 'checking' ? <Loader2 size={16} className="spin" /> : <Save size={16} />}
+                {keyCheck === 'checking' ? t('settings.apiKeyChecking') : t('common.save')}
               </button>
             </div>
+            {keyCheck === 'invalid' && keyError && (
+              <p className="field-hint text-danger mt-2"><AlertTriangle size={13} /> {keyError}</p>
+            )}
           </Field>
 
           <details className="how-to">

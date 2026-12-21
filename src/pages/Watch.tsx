@@ -190,6 +190,8 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
   const [duration, setDuration] = useState(lesson.duration || 0);
   const [unavailable, setUnavailable] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const controlsHideRef = useRef<number | null>(null);
   const [notesOpen, setNotesOpen] = useState(true);
   const [session, setSession] = useState(0);
   const [noteText, setNoteText] = useState("");
@@ -443,6 +445,8 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
     }
     setPlaying(false);
     playingRef.current = false;
+    setControlsVisible(true);
+    if (controlsHideRef.current) window.clearTimeout(controlsHideRef.current);
   }, [isYT]);
 
   const resumePlayback = useCallback(() => {
@@ -604,6 +608,31 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
     if (playing) pausePlayback();
     else resumePlayback();
   };
+
+  const pokeControls = useCallback(() => {
+    setControlsVisible(true);
+    if (controlsHideRef.current) window.clearTimeout(controlsHideRef.current);
+    if (fullscreen) {
+      controlsHideRef.current = window.setTimeout(() => {
+        if (playingRef.current) setControlsVisible(false);
+      }, 2500);
+    }
+  }, [fullscreen]);
+
+  useEffect(() => {
+    if (!fullscreen) {
+      setControlsVisible(true);
+      if (controlsHideRef.current) window.clearTimeout(controlsHideRef.current);
+      return;
+    }
+    pokeControls();
+  }, [fullscreen, pokeControls]);
+
+  useEffect(() => {
+    return () => {
+      if (controlsHideRef.current) window.clearTimeout(controlsHideRef.current);
+    };
+  }, []);
 
   const toggleFullscreen = async () => {
     try {
@@ -888,10 +917,15 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
           </div>
 
           <div
-            className={`player-shell ${fullscreen ? "is-fullscreen" : ""} custom-player`}
+            className={`player-shell ${fullscreen ? "is-fullscreen" : ""} custom-player ${fullscreen && settings.useCustomControls && !controlsVisible ? "chrome-hidden" : ""}`}
             ref={shellRef}
             style={{
               width: settings.theaterMode ? "100%" : `${settings.playerWidth}%`,
+            }}
+            onMouseMove={pokeControls}
+            onTouchStart={pokeControls}
+            onMouseLeave={() => {
+              if (fullscreen && playingRef.current) setControlsVisible(false);
             }}
           >
             <div className="video-frame">
@@ -1029,7 +1063,7 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
               !isLink &&
               !(lesson.kind === "local" && !localUrl) &&
               !unavailable && (
-                <div className="custom-controls" dir="ltr">
+                <div className={`custom-controls ${fullscreen && !controlsVisible ? "hidden" : ""}`} dir="ltr">
                   <input
                     className="player-seek"
                     type="range"
@@ -1262,19 +1296,51 @@ function WatchView({ course, lesson }: { course: Course; lesson: Lesson }) {
                 ) : (
                   <div className="note-list">
                     {lesson.notes.map((note) => (
-                      <div className="note-item" key={note.id}>
+                      <div
+                        className={`note-item ${note.at > 0 ? "note-clickable" : ""}`}
+                        key={note.id}
+                        role={note.at > 0 ? "button" : undefined}
+                        tabIndex={note.at > 0 ? 0 : undefined}
+                        title={
+                          note.at > 0
+                            ? t("watch.jumpTo", { time: formatClock(note.at) })
+                            : undefined
+                        }
+                        onClick={() => {
+                          if (note.at <= 0) return;
+                          seekTo(note.at);
+                          resumePlayback();
+                        }}
+                        onKeyDown={(e) => {
+                          if (note.at > 0 && (e.key === "Enter" || e.key === " ")) {
+                            e.preventDefault();
+                            seekTo(note.at);
+                            resumePlayback();
+                          }
+                        }}
+                      >
                         {note.at > 0 ? (
-                          <span className="note-time mono">
+                          <button
+                            type="button"
+                            className="note-time mono"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              seekTo(note.at);
+                              resumePlayback();
+                            }}
+                            title={t("watch.jumpTo", { time: formatClock(note.at) })}
+                          >
                             <Play size={11} fill="currentColor" />{" "}
                             {formatClock(note.at)}
-                          </span>
+                          </button>
                         ) : (
                           <span className="note-time no-time">—</span>
                         )}
                         <p className="note-text">{note.text}</p>
                         <button
                           className="icon-btn icon-btn-sm note-del"
-                          onClick={() => {
+                          onClick={(e) => {
+                            e.stopPropagation();
                             deleteNote(course.id, lesson.id, note.id);
                             pushToast(t("toast.noteDeleted"), "info");
                           }}
