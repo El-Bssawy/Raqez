@@ -1,18 +1,31 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import { BrowserRouter } from 'react-router-dom'
+import { HashRouter } from 'react-router-dom'
 import App from './App'
 import './styles.css'
 
-// Strip the trailing slash so React Router's basename works on subpath hosts
-// such as GitHub Pages (/Raqez/) and at the root during local development.
-const basename = import.meta.env.BASE_URL.replace(/\/$/, '') || '/'
+// GitHub Pages cannot rewrite deep links (/Raqez/timer → index.html without a 404).
+// Hash URLs (/Raqez/#/timer) always hit the real index.html, so no 404 in the console.
+// Migrate old path-based links before the router mounts.
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const path = window.location.pathname
+const legacyRoute = base
+  ? path.startsWith(`${base}/`)
+    ? path.slice(base.length)
+    : ''
+  : path === '/'
+    ? ''
+    : path
+if (legacyRoute && legacyRoute !== '/') {
+  window.history.replaceState(
+    null,
+    '',
+    `${base}/#${legacyRoute}${window.location.search}${window.location.hash}`,
+  )
+}
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
-  <BrowserRouter
-    basename={basename}
-    future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-  >
+  <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
     <App />
-  </BrowserRouter>,
+  </HashRouter>,
 )
