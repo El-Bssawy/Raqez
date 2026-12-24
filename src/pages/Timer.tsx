@@ -111,9 +111,11 @@ export default function TimerPage() {
   const durationSec = hours * 3600 + minutes * 60 + seconds;
   const videoId = useMemo(() => youtubeId(activeVideo), [activeVideo]);
   const progress =
-    sessionTotal > 0
-      ? Math.min(100, ((sessionTotal - remaining) / sessionTotal) * 100)
-      : 0;
+    timerMode === "none"
+      ? ((remaining % 60) / 60) * 100
+      : sessionTotal > 0
+        ? Math.min(100, ((sessionTotal - remaining) / sessionTotal) * 100)
+        : 0;
   const ringSize = 280;
   const ringR = 124;
   const ringC = 2 * Math.PI * ringR;
@@ -214,6 +216,11 @@ export default function TimerPage() {
   useEffect(() => {
     if (!running || !endAt) return;
     const tick = () => {
+      if (timerMode === "none") {
+        /* Uncounted mode runs as a stopwatch: count up, never finish */
+        setRemaining(Math.max(0, Math.floor((Date.now() - endAt) / 1000)));
+        return;
+      }
       const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
       setRemaining(left);
       if (left <= 0) {
@@ -228,7 +235,7 @@ export default function TimerPage() {
     tick();
     const id = window.setInterval(tick, 250);
     return () => window.clearInterval(id);
-  }, [running, endAt, flushModeTime, pushToast, t]);
+  }, [running, endAt, timerMode, flushModeTime, pushToast, t]);
 
   /* Loud alarm while the finished overlay is visible */
   useEffect(() => {
@@ -380,14 +387,20 @@ export default function TimerPage() {
       return;
     }
     const total = started && remaining > 0 ? remaining : durationSec;
-    if (total <= 0 || timerMode === "none") return;
+    const base = timerMode === "none" ? remaining : total;
+    if (timerMode !== "none" && total <= 0) return;
     await primeAudio();
     stopAlarm();
     setFinished(false);
     setSessionTotal(started ? sessionTotal : total);
-    setRemaining(total);
+    setRemaining(base);
     setStarted(true);
-    setEndAt(Date.now() + total * 1000);
+    /* In uncounted mode endAt is the virtual start time so Date.now() - endAt is elapsed */
+    setEndAt(
+      timerMode === "none"
+        ? Date.now() - base * 1000
+        : Date.now() + total * 1000,
+    );
     setRunning(true);
   };
 
@@ -606,7 +619,11 @@ export default function TimerPage() {
             </svg>
             <div className="timer-clock">
               <span className="timer-clock-label">
-                {running ? t("timer.remaining") : t("timer.duration")}
+                {timerMode === "none"
+                  ? t("timer.elapsed")
+                  : running
+                    ? t("timer.remaining")
+                    : t("timer.duration")}
               </span>
               <strong className="mono">
                 {formatClock(
@@ -614,9 +631,11 @@ export default function TimerPage() {
                 )}
               </strong>
               <span className="timer-clock-sub">
-                {running
-                  ? `${Math.round(progress)}%`
-                  : `${t("timer.elapsed")}: ${formatClock(sessionTotal - remaining)}`}
+                {timerMode === "none"
+                  ? t("timer.noneSub")
+                  : running
+                    ? `${Math.round(progress)}%`
+                    : `${t("timer.elapsed")}: ${formatClock(sessionTotal - remaining)}`}
               </span>
             </div>
           </div>
@@ -625,7 +644,7 @@ export default function TimerPage() {
             <button
               className="btn btn-primary timer-main-btn"
               onClick={toggleTimer}
-              disabled={timerMode === "none" || (durationSec <= 0 && !started)}
+              disabled={timerMode !== "none" && durationSec <= 0 && !started}
             >
               {running ? (
                 <Pause size={20} fill="currentColor" />

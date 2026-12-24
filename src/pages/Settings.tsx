@@ -151,225 +151,245 @@ export default function SettingsPage() {
       </div>
 
       <div className="settings-grid">
-        {/* Profile */}
-        <section className="panel">
-          <div className="section-head">
-            <h2>
-              <UserRound size={18} /> {t('settings.profile')}
-            </h2>
-          </div>
-          <Field label={t('settings.name')} hint={t('settings.nameHint')}>
-            <div className="input-row">
-              <input
-                className="input"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t('settings.namePlaceholder')}
-                maxLength={40}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') saveName()
+        <div className="settings-row">
+          {/* Profile */}
+          <section className="panel">
+            <div className="section-head">
+              <h2>
+                <UserRound size={18} /> {t('settings.profile')}
+              </h2>
+            </div>
+            <Field label={t('settings.name')} hint={t('settings.nameHint')}>
+              <form
+                className="input-row"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  saveName()
                 }}
-              />
-              <button className="btn btn-secondary" onClick={saveName} disabled={name.trim() === settings.name.trim()}>
-                <Save size={16} /> {t('common.save')}
+              >
+                <input
+                  className="input"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={t('settings.namePlaceholder')}
+                  maxLength={40}
+                />
+                <button
+                  className="btn btn-secondary"
+                  type="submit"
+                  disabled={name.trim() === settings.name.trim()}
+                >
+                  <Save size={16} /> {t('common.save')}
+                </button>
+              </form>
+            </Field>
+          </section>
+
+          {/* Player */}
+          <section className="panel">
+            <div className="section-head">
+              <h2>
+                <Play size={18} /> {t('settings.player')}
+              </h2>
+            </div>
+            <div className="row mt-2">
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  updateSettings({
+                    watchHiddenSections: [],
+                    watchCollapsedSections: [],
+                    autoNoteHidden: false,
+                  })
+                  pushToast(t('toast.settingsSaved'))
+                }}
+              >
+                <Eye size={15} /> {t('settings.resetWatchCards')}
               </button>
             </div>
-          </Field>
-        </section>
+            <p className="field-hint mt-2">{t('settings.resetWatchCardsDesc')}</p>
+          </section>
+        </div>
+
+        <div className="settings-row">
+          {/* Study */}
+          <section className="panel">
+            <div className="section-head">
+              <h2>
+                <BookOpenCheck size={18} /> {t('settings.study')}
+              </h2>
+            </div>
+
+            <Toggle
+              checked={settings.autoComplete}
+              onChange={(v) => updateSettings({ autoComplete: v })}
+              label={t('settings.autoComplete')}
+              desc={t('settings.autoCompleteDesc')}
+            />
+            <Toggle
+              checked={settings.autoResume}
+              onChange={(v) => updateSettings({ autoResume: v })}
+              label={t('settings.autoResume')}
+              desc={t('settings.autoResumeDesc')}
+            />
+
+            <div className="grid-3 mt-2">
+              <Field label={t('settings.dailyGoal')}>
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  max={720}
+                  step={5}
+                  value={settings.dailyGoal}
+                  onChange={(e) => updateSettings({ dailyGoal: clampNum(e.target.value, 0, 720, settings.dailyGoal) })}
+                />
+              </Field>
+              <Field label={t('settings.pomodoroWork')}>
+                <input
+                  className="input"
+                  type="number"
+                  min={5}
+                  max={120}
+                  step={5}
+                  value={settings.pomodoroWork}
+                  onChange={(e) => {
+                    const value = clampNum(e.target.value, 5, 120, settings.pomodoroWork)
+                    updateSettings({
+                      pomodoroWork: value,
+                      pomodoroModeMinutes: { ...settings.pomodoroModeMinutes, study: value },
+                    })
+                  }}
+                />
+              </Field>
+              <Field label={t('settings.pomodoroBreak')}>
+                <input
+                  className="input"
+                  type="number"
+                  min={1}
+                  max={60}
+                  step={1}
+                  value={settings.pomodoroBreak}
+                  onChange={(e) => updateSettings({ pomodoroBreak: clampNum(e.target.value, 1, 60, settings.pomodoroBreak) })}
+                />
+              </Field>
+            </div>
+          </section>
+
+          {/* YouTube */}
+          <section className="panel">
+            <div className="section-head">
+              <h2>
+                <KeyRound size={18} /> {t('settings.youtube')}
+              </h2>
+              {settings.apiKey && settings.apiKeyValid && (
+                <span className="status done"><CheckCircle2 size={13} /> {t('settings.apiKeyVerified')}</span>
+              )}
+              {settings.apiKey && !settings.apiKeyValid && (
+                <span className="status warn"><AlertTriangle size={13} /> {t('settings.apiKeyUnverified')}</span>
+              )}
+            </div>
+            <Field label={t('settings.apiKey')} hint={t('settings.apiKeyDesc')}>
+              <form
+                className="input-row"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void saveKey()
+                }}
+              >
+                <input
+                  className="input mono"
+                  dir="ltr"
+                  type={showKey ? 'text' : 'password'}
+                  value={apiKey}
+                  onChange={(e) => {
+                    setApiKey(e.target.value)
+                    setKeyCheck('idle')
+                    setKeyError('')
+                  }}
+                  placeholder={t('settings.apiKeyPlaceholder')}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <button
+                  className="icon-btn"
+                  onClick={() => setShowKey((v) => !v)}
+                  title={showKey ? t('common.disable') : t('common.enable')}
+                  type="button"
+                >
+                  {showKey ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  type="submit"
+                  disabled={keyCheck === 'checking' || (apiKey.trim() === settings.apiKey.trim() && (apiKey.trim() === '' || settings.apiKeyValid))}
+                >
+                  {keyCheck === 'checking' ? <Loader2 size={16} className="spin" /> : <Save size={16} />}
+                  {keyCheck === 'checking' ? t('settings.apiKeyChecking') : t('common.save')}
+                </button>
+              </form>
+              {keyCheck === 'invalid' && keyError && (
+                <p className="field-hint text-danger mt-2"><AlertTriangle size={13} /> {keyError}</p>
+              )}
+            </Field>
+
+            <details className="how-to">
+              <summary>{t('settings.apiKeyHow')}</summary>
+              <p>{t('settings.apiKeySteps')}</p>
+            </details>
+          </section>
+        </div>
 
         {/* Appearance & language */}
-        <section className="panel">
+        <section className="panel span-2 settings-appearance">
           <div className="section-head">
             <h2>
               <Palette size={18} /> {t('settings.appearance')}
             </h2>
           </div>
+          <div className="settings-appearance-body">
+            <div className="settings-appearance-controls">
+              <Field label={t('settings.language')}>
+                <div className="segmented">
+                  <button
+                    className={settings.lang === 'ar' ? 'active' : ''}
+                    onClick={() => updateSettings({ lang: 'ar' })}
+                  >
+                    <Languages size={15} /> العربية
+                  </button>
+                  <button
+                    className={settings.lang === 'en' ? 'active' : ''}
+                    onClick={() => updateSettings({ lang: 'en' })}
+                  >
+                    <Languages size={15} /> English
+                  </button>
+                </div>
+              </Field>
 
-          <Field label={t('settings.language')}>
-            <div className="segmented">
-              <button
-                className={settings.lang === 'ar' ? 'active' : ''}
-                onClick={() => updateSettings({ lang: 'ar' })}
-              >
-                <Languages size={15} /> العربية
-              </button>
-              <button
-                className={settings.lang === 'en' ? 'active' : ''}
-                onClick={() => updateSettings({ lang: 'en' })}
-              >
-                <Languages size={15} /> English
-              </button>
+              <Field label={t('settings.theme')}>
+                <div className="segmented">
+                  <button
+                    className={settings.theme === 'dark' ? 'active' : ''}
+                    onClick={() => updateSettings({ theme: 'dark' })}
+                  >
+                    <Moon size={15} /> {t('settings.dark')}
+                  </button>
+                  <button
+                    className={settings.theme === 'light' ? 'active' : ''}
+                    onClick={() => updateSettings({ theme: 'light' })}
+                  >
+                    <Sun size={15} /> {t('settings.light')}
+                  </button>
+                </div>
+              </Field>
+
+              <p className="field-hint">{t('settings.exportShortcut')}</p>
             </div>
-          </Field>
 
-          <Field label={t('settings.theme')}>
-            <div className="segmented">
-              <button
-                className={settings.theme === 'dark' ? 'active' : ''}
-                onClick={() => updateSettings({ theme: 'dark' })}
-              >
-                <Moon size={15} /> {t('settings.dark')}
-              </button>
-              <button
-                className={settings.theme === 'light' ? 'active' : ''}
-                onClick={() => updateSettings({ theme: 'light' })}
-              >
-                <Sun size={15} /> {t('settings.light')}
-              </button>
+            <div className="settings-color-studio">
+              <ColorStudio />
             </div>
-          </Field>
-
-          <p className="field-hint">{t('settings.exportShortcut')}</p>
-
-          <div className="settings-color-studio">
-            <ColorStudio />
           </div>
-        </section>
-
-        {/* Study */}
-        <section className="panel">
-          <div className="section-head">
-            <h2>
-              <BookOpenCheck size={18} /> {t('settings.study')}
-            </h2>
-          </div>
-
-          <Toggle
-            checked={settings.autoComplete}
-            onChange={(v) => updateSettings({ autoComplete: v })}
-            label={t('settings.autoComplete')}
-            desc={t('settings.autoCompleteDesc')}
-          />
-          <Toggle
-            checked={settings.autoResume}
-            onChange={(v) => updateSettings({ autoResume: v })}
-            label={t('settings.autoResume')}
-            desc={t('settings.autoResumeDesc')}
-          />
-
-          <div className="grid-3 mt-2">
-            <Field label={t('settings.dailyGoal')}>
-              <input
-                className="input"
-                type="number"
-                min={0}
-                max={720}
-                step={5}
-                value={settings.dailyGoal}
-                onChange={(e) => updateSettings({ dailyGoal: clampNum(e.target.value, 0, 720, settings.dailyGoal) })}
-              />
-            </Field>
-            <Field label={t('settings.pomodoroWork')}>
-              <input
-                className="input"
-                type="number"
-                min={5}
-                max={120}
-                step={5}
-                value={settings.pomodoroWork}
-                onChange={(e) => {
-                  const value = clampNum(e.target.value, 5, 120, settings.pomodoroWork)
-                  updateSettings({
-                    pomodoroWork: value,
-                    pomodoroModeMinutes: { ...settings.pomodoroModeMinutes, study: value },
-                  })
-                }}
-              />
-            </Field>
-            <Field label={t('settings.pomodoroBreak')}>
-              <input
-                className="input"
-                type="number"
-                min={1}
-                max={60}
-                step={1}
-                value={settings.pomodoroBreak}
-                onChange={(e) => updateSettings({ pomodoroBreak: clampNum(e.target.value, 1, 60, settings.pomodoroBreak) })}
-              />
-            </Field>
-          </div>
-        </section>
-
-        {/* Player */}
-        <section className="panel">
-          <div className="section-head">
-            <h2>
-              <Play size={18} /> {t('settings.player')}
-            </h2>
-          </div>
-          <div className="row mt-2">
-            <button
-              className="btn btn-secondary btn-sm"
-              onClick={() => {
-                updateSettings({
-                  watchHiddenSections: [],
-                  watchCollapsedSections: [],
-                  autoNoteHidden: false,
-                })
-                pushToast(t('toast.settingsSaved'))
-              }}
-            >
-              <Eye size={15} /> {t('settings.resetWatchCards')}
-            </button>
-          </div>
-          <p className="field-hint mt-2">{t('settings.resetWatchCardsDesc')}</p>
-        </section>
-
-        {/* YouTube */}
-        <section className="panel">
-          <div className="section-head">
-            <h2>
-              <KeyRound size={18} /> {t('settings.youtube')}
-            </h2>
-            {settings.apiKey && settings.apiKeyValid && (
-              <span className="status done"><CheckCircle2 size={13} /> {t('settings.apiKeyVerified')}</span>
-            )}
-            {settings.apiKey && !settings.apiKeyValid && (
-              <span className="status warn"><AlertTriangle size={13} /> {t('settings.apiKeyUnverified')}</span>
-            )}
-          </div>
-          <Field label={t('settings.apiKey')} hint={t('settings.apiKeyDesc')}>
-            <div className="input-row">
-              <input
-                className="input mono"
-                dir="ltr"
-                type={showKey ? 'text' : 'password'}
-                value={apiKey}
-                onChange={(e) => {
-                  setApiKey(e.target.value)
-                  setKeyCheck('idle')
-                  setKeyError('')
-                }}
-                placeholder={t('settings.apiKeyPlaceholder')}
-                autoComplete="off"
-                spellCheck={false}
-              />
-              <button
-                className="icon-btn"
-                onClick={() => setShowKey((v) => !v)}
-                title={showKey ? t('common.disable') : t('common.enable')}
-                type="button"
-              >
-                {showKey ? <EyeOff size={17} /> : <Eye size={17} />}
-              </button>
-              <button
-                className="btn btn-secondary"
-                onClick={() => void saveKey()}
-                disabled={keyCheck === 'checking' || (apiKey.trim() === settings.apiKey.trim() && (apiKey.trim() === '' || settings.apiKeyValid))}
-              >
-                {keyCheck === 'checking' ? <Loader2 size={16} className="spin" /> : <Save size={16} />}
-                {keyCheck === 'checking' ? t('settings.apiKeyChecking') : t('common.save')}
-              </button>
-            </div>
-            {keyCheck === 'invalid' && keyError && (
-              <p className="field-hint text-danger mt-2"><AlertTriangle size={13} /> {keyError}</p>
-            )}
-          </Field>
-
-          <details className="how-to">
-            <summary>{t('settings.apiKeyHow')}</summary>
-            <p>{t('settings.apiKeySteps')}</p>
-          </details>
         </section>
 
         {/* Data */}

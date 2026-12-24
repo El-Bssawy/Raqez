@@ -656,8 +656,9 @@ const ar: Dict = {
   "timer.mode": "نوع الوقت",
   "timer.modeAuto":
     "المدة بتتبدل تلقائياً حسب نوع الوقت، وكل نوع بيتحفظ لوحده.",
-  "timer.noneHint": "وقت مش محسوب — المؤقت على صفر.",
+  "timer.noneHint": "وقت مش محسوب — بيشتغل من غير ما يتضاف للمذاكرة أو المرقعة.",
   "timer.addsTo": "الوقت بيتحسب على {mode}",
+  "timer.noneSub": "مؤقت حر • مش محسوب",
   "timer.presets": "مدد سريعة",
   "timer.customMinutes": "دقايق مخصصة",
   "timer.start": "ابدأ",
@@ -1418,8 +1419,9 @@ const en: Dict = {
   "timer.mode": "Time type",
   "timer.modeAuto":
     "The duration switches automatically with the time type, and each type is saved separately.",
-  "timer.noneHint": "This time type is not counted — the timer is at zero.",
+  "timer.noneHint": "Uncounted time — runs without adding to study or leisure totals.",
   "timer.addsTo": "Time counts as {mode}",
+  "timer.noneSub": "Free stopwatch • uncounted",
   "timer.presets": "Quick presets",
   "timer.customMinutes": "Custom minutes",
   "timer.start": "Start",

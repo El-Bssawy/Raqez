@@ -5575,14 +5575,46 @@ button.note-time:hover {
 }
 
 .settings-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.settings-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
+
+.settings-row > .panel + .panel {
+  margin-top: 0;
+}
+
+.settings-appearance-body {
+  display: grid;
+  grid-template-columns: minmax(0, 0.65fr) minmax(0, 1.35fr);
   gap: 18px;
   align-items: start;
 }
 
-.settings-grid > .panel + .panel {
-  margin-top: 0;
+.settings-appearance-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (min-width: 901px) {
+  .settings-color-studio .color-studio {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .settings-color-studio .studio-hero,
+  .settings-color-studio .studio-preview {
+    grid-column: 1 / -1;
+  }
 }
 
 .settings-desc {
@@ -6564,7 +6596,8 @@ button.note-time:hover {
     grid-column: span 2;
   }
 
-  .settings-grid {
+  .settings-row,
+  .settings-appearance-body {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -8838,9 +8871,7 @@ button.note-time:hover {
 }
 
 .settings-color-studio {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-block-start: 1px solid var(--border);
+  margin-top: 0;
 }
 
 @media (max-width: 1024px) {
