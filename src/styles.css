@@ -7832,6 +7832,13 @@ button.note-time:hover {
   margin-bottom: 0;
 }
 
+.timer-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .timer-status {
   display: inline-flex;
   align-items: center;
@@ -7928,6 +7935,27 @@ button.note-time:hover {
   display: grid;
   grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
   gap: 14px;
+  align-items: start;
+}
+
+.timer-grid.side-hidden,
+.timer-grid.side-bottom {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.timer-grid.side-hidden .timer-stage {
+  max-width: 560px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.timer-grid.side-start .timer-side {
+  order: -1;
+}
+
+.timer-grid.side-bottom .timer-side {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   align-items: start;
 }
 
@@ -8242,6 +8270,26 @@ button.note-time:hover {
   line-height: 1.55;
 }
 
+.timer-tip-hide {
+  margin-inline-start: auto;
+  flex: none;
+}
+
+.timer-customize-nested {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 2px 0 4px;
+  padding: 8px 12px;
+  border-inline-start: 2px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.timer-customize-nested .field {
+  margin-top: 6px;
+}
+
 /* Immersive / fullscreen mode */
 .timer-page.immersive {
   position: fixed;
@@ -8267,6 +8315,15 @@ button.note-time:hover {
   width: 100%;
   max-width: 1080px;
   margin: 0 auto;
+}
+
+.timer-page.immersive .timer-grid.side-hidden,
+.timer-page.immersive .timer-grid.side-bottom {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.timer-page.immersive .timer-grid.side-hidden .timer-stage {
+  max-width: 560px;
 }
 
 .timer-page.immersive .timer-stage {

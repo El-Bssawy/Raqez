@@ -206,8 +206,21 @@ export default function SettingsPage() {
               >
                 <Eye size={15} /> {t('settings.resetWatchCards')}
               </button>
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  updateSettings({
+                    timerHiddenSections: [],
+                    timerSidePosition: 'end',
+                  })
+                  pushToast(t('toast.settingsSaved'))
+                }}
+              >
+                <Eye size={15} /> {t('settings.resetTimerSections')}
+              </button>
             </div>
             <p className="field-hint mt-2">{t('settings.resetWatchCardsDesc')}</p>
+            <p className="field-hint mt-1">{t('settings.resetTimerSectionsDesc')}</p>
           </section>
         </div>
 

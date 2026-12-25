@@ -97,12 +97,18 @@ export interface Settings {
   /** Sections hidden/collapsed by the user on the watch page. */
   watchHiddenSections: WatchSectionId[]
   watchCollapsedSections: WatchSectionId[]
+  /** Sections hidden by the user on the timer page. */
+  timerHiddenSections: TimerSectionId[]
+  /** Where the side column sits relative to the timer stage. */
+  timerSidePosition: TimerSidePosition
   autoNoteHidden: boolean
   /** Player width as a percentage of the watch column (50–100). */
   playerWidth: number
 }
 
 export type WatchSectionId = 'mode' | 'pomodoro' | 'today' | 'lessons' | 'autoNote'
+export type TimerSectionId = 'side' | 'video' | 'alarm' | 'tips' | 'duration' | 'today'
+export type TimerSidePosition = 'end' | 'start' | 'bottom'
 
 /** Per-course, per-day time buckets. */
 export type CourseDaily = Record<string, Record<string, { study: number; leisure: number }>>

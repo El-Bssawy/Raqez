@@ -42,6 +42,8 @@ export const defaultSettings: Settings = {
   timerCustomAlarmName: "",
   watchHiddenSections: [],
   watchCollapsedSections: [],
+  timerHiddenSections: [],
+  timerSidePosition: 'end',
   autoNoteHidden: false,
   playerWidth: 100,
 };

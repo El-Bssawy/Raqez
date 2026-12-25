@@ -16,6 +16,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  SlidersHorizontal,
   Trash2,
   Upload,
   Volume2,
@@ -24,7 +25,7 @@ import {
 } from "lucide-react";
 import { useStore } from "../store/store";
 import { useToasts } from "../store/toasts";
-import { Field, Select, useI18n } from "../components/ui";
+import { Field, Modal, Select, Toggle, useI18n } from "../components/ui";
 import { formatClock, formatPrecise, todayKey } from "../lib/utils";
 import {
   deleteCustomAlarm,
@@ -33,7 +34,12 @@ import {
   startAlarm,
   stopAlarm,
 } from "../lib/alarm";
-import type { AlarmId, StudyMode } from "../types";
+import type {
+  AlarmId,
+  StudyMode,
+  TimerSectionId,
+  TimerSidePosition,
+} from "../types";
 
 const PRESETS = [5, 10, 15, 25, 45, 60, 90];
 
@@ -82,6 +88,7 @@ export default function TimerPage() {
   const [endAt, setEndAt] = useState<number | null>(null);
   const [finished, setFinished] = useState(false);
   const [immersive, setImmersive] = useState(false);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
   const [alarm, setAlarm] = useState<AlarmId>(settings.timerAlarm);
   const [volume, setVolume] = useState(settings.timerVolume);
   const [customName, setCustomName] = useState(settings.timerCustomAlarmName);
@@ -137,6 +144,63 @@ export default function TimerPage() {
     { id: "none", icon: <Ban size={15} />, label: t("watch.modeNone") },
   ];
   const activeMode = modeOptions.find((m) => m.id === timerMode)!;
+
+  /* Section visibility & placement (saved with the user's settings) */
+  const hiddenSections = settings.timerHiddenSections || [];
+  const sidePosition: TimerSidePosition = settings.timerSidePosition || "end";
+  const isHidden = (id: TimerSectionId) => hiddenSections.includes(id);
+  const sideHidden = isHidden("side");
+  const showSide =
+    !sideHidden &&
+    (["video", "alarm", "tips"] as TimerSectionId[]).some((id) => !isHidden(id));
+  const toggleHidden = (id: TimerSectionId) =>
+    updateSettings({
+      timerHiddenSections: isHidden(id)
+        ? hiddenSections.filter((s) => s !== id)
+        : [...hiddenSections, id],
+    });
+  const hideSection = (id: TimerSectionId) => {
+    updateSettings({
+      timerHiddenSections: Array.from(new Set([...hiddenSections, id])),
+    });
+    pushToast(t("timer.sectionHidden"), "info", {
+      label: t("common.undo"),
+      onClick: () =>
+        updateSettings({
+          timerHiddenSections: useStore
+            .getState()
+            .settings.timerHiddenSections.filter((s) => s !== id),
+        }),
+    });
+  };
+  const toggleSideChild = (id: TimerSectionId) => {
+    if (sideHidden) {
+      updateSettings({
+        timerHiddenSections: hiddenSections.filter(
+          (s) => s !== "side" && s !== id,
+        ),
+      });
+    } else {
+      toggleHidden(id);
+    }
+  };
+  const hideAllSections = () => {
+    updateSettings({
+      timerHiddenSections: [
+        "side",
+        "video",
+        "alarm",
+        "tips",
+        "duration",
+        "today",
+      ],
+    });
+    pushToast(t("toast.settingsSaved"));
+  };
+  const showAllSections = () => {
+    updateSettings({ timerHiddenSections: [], timerSidePosition: "end" });
+    pushToast(t("toast.settingsSaved"));
+  };
 
   /* Keep settings in sync with the controls */
   useEffect(() => {
@@ -501,6 +565,19 @@ export default function TimerPage() {
     }
   };
 
+  const openCustomize = async () => {
+    /* Modals portal to <body>, so leave native fullscreen first. */
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        /* ignore */
+      }
+    }
+    setImmersive(false);
+    setCustomizeOpen(true);
+  };
+
   useEffect(() => {
     const onChange = () => setImmersive(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", onChange);
@@ -525,15 +602,24 @@ export default function TimerPage() {
         ) : (
           <span />
         )}
-        <span
-          className={`timer-status ${running ? "running" : finished ? "done" : ""}`}
-        >
-          <span className="pulse-dot" /> {status}
-        </span>
-        <button className="btn btn-ghost btn-sm" onClick={toggleImmersive}>
-          {immersive ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-          {immersive ? t("timer.exitFullscreen") : t("timer.fullscreen")}
-        </button>
+        <div className="timer-top-actions">
+          <span
+            className={`timer-status ${running ? "running" : finished ? "done" : ""}`}
+          >
+            <span className="pulse-dot" /> {status}
+          </span>
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={openCustomize}
+            title={t("timer.customize")}
+          >
+            <SlidersHorizontal size={15} /> {t("timer.customize")}
+          </button>
+          <button className="btn btn-ghost btn-sm" onClick={toggleImmersive}>
+            {immersive ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            {immersive ? t("timer.exitFullscreen") : t("timer.fullscreen")}
+          </button>
+        </div>
       </div>
 
       <div className="timer-head">
@@ -543,19 +629,23 @@ export default function TimerPage() {
           </h1>
           <p className="page-sub">{t("timer.subtitle")}</p>
         </div>
-        <div className="timer-today">
-          <span>
-            <CheckCircle2 size={14} /> {t("watch.studyToday")}:{" "}
-            <strong>{formatPrecise(todayStudy, lang)}</strong>
-          </span>
-          <span>
-            <Coffee size={14} /> {t("watch.leisureToday")}:{" "}
-            <strong>{formatPrecise(todayLeisure, lang)}</strong>
-          </span>
-        </div>
+        {!isHidden("today") && (
+          <div className="timer-today">
+            <span>
+              <CheckCircle2 size={14} /> {t("watch.studyToday")}:{" "}
+              <strong>{formatPrecise(todayStudy, lang)}</strong>
+            </span>
+            <span>
+              <Coffee size={14} /> {t("watch.leisureToday")}:{" "}
+              <strong>{formatPrecise(todayLeisure, lang)}</strong>
+            </span>
+          </div>
+        )}
       </div>
 
-      <div className="timer-grid">
+      <div
+        className={`timer-grid side-${sidePosition}${showSide ? "" : " side-hidden"}`}
+      >
         <section className="timer-stage panel">
           <div className="timer-mode-bar">
             <div className="timer-mode-head">
@@ -666,88 +756,101 @@ export default function TimerPage() {
             </button>
           </div>
 
-          <div className="timer-duration">
-            <div className="section-head">
-              <h2>
-                <Hourglass size={18} /> {t("timer.duration")}
-              </h2>
-              <span className={`timer-adds-to ${timerMode}`}>
-                {timerMode === "none"
-                  ? t("timer.noneHint")
-                  : t("timer.addsTo", { mode: activeMode.label })}
-              </span>
+          {!isHidden("duration") && (
+            <div className="timer-duration">
+              <div className="section-head">
+                <h2>
+                  <Hourglass size={18} /> {t("timer.duration")}
+                </h2>
+                <span className={`timer-adds-to ${timerMode}`}>
+                  {timerMode === "none"
+                    ? t("timer.noneHint")
+                    : t("timer.addsTo", { mode: activeMode.label })}
+                </span>
+              </div>
+              <div className="timer-presets">
+                {PRESETS.map((p) => (
+                  <button
+                    key={p}
+                    className={`chip ${durationSec === p * 60 ? "active" : ""}`}
+                    onClick={() => setDuration(0, p, 0)}
+                    disabled={running || timerMode === "none"}
+                  >
+                    {p} {t("common.min")}
+                  </button>
+                ))}
+              </div>
+              <div className="grid-3 timer-num-grid">
+                <Field label={t("timer.hours")}>
+                  <input
+                    className="input mono"
+                    type="number"
+                    min={0}
+                    max={23}
+                    value={hours}
+                    disabled={running || timerMode === "none"}
+                    onChange={(e) =>
+                      setDuration(Number(e.target.value), minutes, seconds)
+                    }
+                  />
+                </Field>
+                <Field label={t("timer.minutes")}>
+                  <input
+                    className="input mono"
+                    type="number"
+                    min={0}
+                    max={59}
+                    value={minutes}
+                    disabled={running || timerMode === "none"}
+                    onChange={(e) =>
+                      setDuration(hours, Number(e.target.value), seconds)
+                    }
+                  />
+                </Field>
+                <Field label={t("timer.seconds")}>
+                  <input
+                    className="input mono"
+                    type="number"
+                    min={0}
+                    max={59}
+                    value={seconds}
+                    disabled={running || timerMode === "none"}
+                    onChange={(e) =>
+                      setDuration(hours, minutes, Number(e.target.value))
+                    }
+                  />
+                </Field>
+              </div>
             </div>
-            <div className="timer-presets">
-              {PRESETS.map((p) => (
-                <button
-                  key={p}
-                  className={`chip ${durationSec === p * 60 ? "active" : ""}`}
-                  onClick={() => setDuration(0, p, 0)}
-                  disabled={running || timerMode === "none"}
-                >
-                  {p} {t("common.min")}
-                </button>
-              ))}
-            </div>
-            <div className="grid-3 timer-num-grid">
-              <Field label={t("timer.hours")}>
-                <input
-                  className="input mono"
-                  type="number"
-                  min={0}
-                  max={23}
-                  value={hours}
-                  disabled={running || timerMode === "none"}
-                  onChange={(e) =>
-                    setDuration(Number(e.target.value), minutes, seconds)
-                  }
-                />
-              </Field>
-              <Field label={t("timer.minutes")}>
-                <input
-                  className="input mono"
-                  type="number"
-                  min={0}
-                  max={59}
-                  value={minutes}
-                  disabled={running || timerMode === "none"}
-                  onChange={(e) =>
-                    setDuration(hours, Number(e.target.value), seconds)
-                  }
-                />
-              </Field>
-              <Field label={t("timer.seconds")}>
-                <input
-                  className="input mono"
-                  type="number"
-                  min={0}
-                  max={59}
-                  value={seconds}
-                  disabled={running || timerMode === "none"}
-                  onChange={(e) =>
-                    setDuration(hours, minutes, Number(e.target.value))
-                  }
-                />
-              </Field>
-            </div>
-          </div>
+          )}
         </section>
 
+        {showSide && (
         <aside className="timer-side">
+          {!isHidden("video") && (
           <section className="panel timer-video-panel">
             <div className="section-head">
               <h2>
                 <Youtube size={18} /> {t("timer.video")}
               </h2>
-              {(activeVideo || localVideo) && (
+              <div className="row gap-2">
+                {(activeVideo || localVideo) && (
+                  <button
+                    className="icon-btn icon-btn-sm"
+                    onClick={closeVideo}
+                    title={t("timer.closeVideo")}
+                  >
+                    <X size={16} />
+                  </button>
+                )}
                 <button
-                  className="icon-btn icon-btn-sm"
-                  onClick={closeVideo}
-                  title={t("timer.closeVideo")}
+                  className="icon-btn icon-btn-sm text-danger"
+                  onClick={() => hideSection("video")}
+                  title={t("timer.hideSection")}
                 >
-                  <X size={16} />
+                  <Trash2 size={14} />
                 </button>
-              )}
+              </div>
             </div>
             <p className="muted small-text">{t("timer.videoDesc")}</p>
             <div className="input-row">
@@ -819,13 +922,24 @@ export default function TimerPage() {
               )}
             </div>
           </section>
+          )}
 
+          {!isHidden("alarm") && (
           <section className="panel timer-alarm-panel">
             <div className="section-head">
               <h2>
                 <Bell size={18} /> {t("timer.alarm")}
               </h2>
-              <span className="muted small-text">{t("timer.alarmDesc")}</span>
+              <div className="row gap-2">
+                <span className="muted small-text">{t("timer.alarmDesc")}</span>
+                <button
+                  className="icon-btn icon-btn-sm text-danger"
+                  onClick={() => hideSection("alarm")}
+                  title={t("timer.hideSection")}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
             </div>
 
             <Field label={t("timer.alarm")}>
@@ -898,7 +1012,9 @@ export default function TimerPage() {
             )}
             <p className="field-hint">{t("timer.uploadHint")}</p>
           </section>
+          )}
 
+          {!isHidden("tips") && (
           <section className="panel timer-tips-panel">
             <span className="timer-tip-icon">
               <AlarmClock size={18} />
@@ -907,8 +1023,17 @@ export default function TimerPage() {
               <strong>{t("timer.wakeLock")}</strong>
               <p>{t("timer.bgHint")}</p>
             </div>
+            <button
+              className="icon-btn icon-btn-sm text-danger timer-tip-hide"
+              onClick={() => hideSection("tips")}
+              title={t("timer.hideSection")}
+            >
+              <Trash2 size={14} />
+            </button>
           </section>
+          )}
         </aside>
+        )}
       </div>
 
       {finished && (
@@ -941,6 +1066,65 @@ export default function TimerPage() {
           </div>
         </div>
       )}
+
+      <Modal
+        open={customizeOpen}
+        onClose={() => setCustomizeOpen(false)}
+        title={t("timer.customize")}
+        subtitle={t("timer.customizeDesc")}
+        size="sm"
+        footer={
+          <>
+            <button className="btn btn-ghost btn-sm" onClick={hideAllSections}>
+              {t("timer.hideAll")}
+            </button>
+            <button className="btn btn-primary btn-sm" onClick={showAllSections}>
+              {t("timer.showAll")}
+            </button>
+          </>
+        }
+      >
+        <div className="watch-section-list">
+          <Toggle
+            checked={!sideHidden}
+            onChange={() => toggleHidden("side")}
+            label={t("timer.section.side")}
+          />
+          <div className="timer-customize-nested">
+            {(["video", "alarm", "tips"] as TimerSectionId[]).map((id) => (
+              <Toggle
+                key={id}
+                checked={!sideHidden && !isHidden(id)}
+                onChange={() => toggleSideChild(id)}
+                label={t(`timer.section.${id}`)}
+              />
+            ))}
+            <Field label={t("timer.sidePosition")}>
+              <Select
+                value={sidePosition}
+                onChange={(v) =>
+                  updateSettings({ timerSidePosition: v as TimerSidePosition })
+                }
+                options={[
+                  { value: "end", label: t("timer.sideEnd") },
+                  { value: "start", label: t("timer.sideStart") },
+                  { value: "bottom", label: t("timer.sideBottom") },
+                ]}
+              />
+            </Field>
+          </div>
+          <Toggle
+            checked={!isHidden("duration")}
+            onChange={() => toggleHidden("duration")}
+            label={t("timer.section.duration")}
+          />
+          <Toggle
+            checked={!isHidden("today")}
+            onChange={() => toggleHidden("today")}
+            label={t("timer.section.today")}
+          />
+        </div>
+      </Modal>
     </div>
   );
 }
